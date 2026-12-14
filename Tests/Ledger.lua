@@ -1,5 +1,5 @@
 -- Synthetic WoW event adapter. No game client, saved files or chat history.
-local addon = {db = {ledger = {visible = true, enabled = true, lifetimeCopper = 0}}}
+local addon = {db = {ledger = {visible = true, enabled = true, lifetimeCopper = 0, recentCopper = {}}}}
 local ledger = addon.db.ledger
 local now, open, dead, player, split, source = 0, false, false, false, false, "Creature-1"
 local subscriptions, scripts, visible = {}, {}, false
@@ -11,7 +11,13 @@ local widget = {
     GetStringWidth = function() return 55 end,
 }
 function widget:CreateTexture() return self end
-function widget:CreateFontString() return self end
+function widget:CreateFontString()
+    local font = setmetatable({}, {__index = widget})
+    function font:SetText(value) self.value = value end
+    function font:SetTextColor(r,g,b) self.green = g end
+    function font:SetPoint(_, _, _, _, y) self.y = y end
+    return font
+end
 function widget:SetScript() end
 local listener = {}
 function listener:RegisterUnitEvent(event, unit) assert(unit == "player") subscriptions[event] = true end
@@ -47,7 +53,7 @@ function UnitPlayerControlled() return false end
 function UnitExists() return true end
 function UnitIsDeadOrGhost() return dead end
 function UnitGUID() assert(not player) return "Creature-1" end
-for _, file in ipairs({"Receipts", "Ledger", "Money"}) do
+for _, file in ipairs({"Database", "Receipts", "Ledger", "Money"}) do
     assert(loadfile("RogueLedger/" .. file .. ".lua"))("RogueLedger", addon)
 end
 assert(addon.ledgerCheck())
@@ -72,12 +78,18 @@ local function take()
 end
 addon.setLedger(true)
 assert(visible and not subscriptions.CHAT_MSG_MONEY)
+assert(#widget.rows == 4)
+for i, row in ipairs(widget.rows) do
+    assert(row.value == "" and row.y == -49 - (i-1)*15)
+end
 cast()
 assert(subscriptions.CHAT_MSG_MONEY)
 now = 25
 take()
 take()
 assert(ledger.lifetimeCopper == 105 and not subscriptions.CHAT_MSG_MONEY)
+assert(#ledger.recentCopper == 1 and ledger.recentCopper[1] == 105)
+for i = 2, 4 do assert(widget.rows[i].value == "") end
 addon.toggleMoney()
 assert(not visible)
 cast()
@@ -292,4 +304,20 @@ event("CHAT_MSG_MONEY", "You loot 9 Copper.")
 assert(ledger.lifetimeCopper == 548)
 event("LOOT_SLOT_CLEARED", 1)
 assert(ledger.lifetimeCopper == 557)
+-- Exercise the normal credit path with distinct amounts, including a repeat.
+open = false
+for _, amount in ipairs({12, 31, 31, 88, 14}) do
+    event(sent, "player", nil, nil, 921)
+    event(success, "player", nil, 921)
+    event("CHAT_MSG_MONEY", "You loot " .. amount .. " Copper.")
+    assert(ledger.recentCopper[1] == amount and #ledger.recentCopper == 4)
+end
+assert(ledger.lifetimeCopper == 733)
+assert(widget.text.value == "0g 7s 33c")
+for i, amount in ipairs({14,88,31,31}) do
+    assert(ledger.recentCopper[i] == amount)
+    assert(widget.rows[i].value == "+0g 0s " .. amount .. "c")
+end
+event("CHAT_MSG_MONEY", "You loot 20 Copper.")
+assert(ledger.recentCopper[1] == 14 and ledger.lifetimeCopper == 733)
 print("Ledger synthetic event tests passed")

@@ -86,6 +86,13 @@ db.poisons.visible.unrelated = false
 run("ledger")
 assert(not db.ledger.enabled and db.poisons.enabled)
 db.ledger.lifetimeCopper = 42
+assert(#db.ledger.recentCopper == 0)
+for _, invalid in ipairs({-2, 0, 0.1, 0/0, 41, "SENTINEL", {}}) do
+    db.ledger.recentCopper = {2, invalid, 4}
+    local checked = addon.prepareDatabase(db).ledger
+    assert(#checked.recentCopper == 1 and checked.lifetimeCopper == 42)
+end
+db.ledger.recentCopper = {20, 12, 5, 4, 1, extra="SENTINEL"}
 db.extra = "SENTINEL"
 db.ledger.extra = "SENTINEL"
 db.poisons.preferred = {OH = "SENTINEL"}
@@ -94,6 +101,8 @@ boot()
 db = RogueLedgerDB
 assert(not db.extra and not db.ledger.extra and not db.ledger.enabled)
 assert(db.ledger.lifetimeCopper == 42)
+local recent = db.ledger.recentCopper
+assert(#recent == 4 and recent[1] == 20 and recent[2] == 12 and recent[3] == 5 and recent[4] == 4 and not recent.extra)
 assert(db.stones.enabled and not db.stones.strongest and not db.stones.extra)
 assert(not db.reminders.main and db.reminders.off and db.reminders.combat)
 assert(not db.reminders.mounted and db.reminders.dead and db.reminders.resting and not db.reminders.extra)

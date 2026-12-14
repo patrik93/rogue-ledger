@@ -1,6 +1,6 @@
-# RogueLedger 0.6.5 • WoW Forever development build
+# RogueLedger 0.6.9 • WoW Forever development build
 
-Extract [RogueLedger-0.6.5-dev.zip](RogueLedger-0.6.5-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.6.9-dev.zip](RogueLedger-0.6.9-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
@@ -44,11 +44,11 @@ The compact panel stacks Main hand above Off hand. Each hand has a timer and a r
 
 A green outline marks the active family. A gray icon stays visible when unavailable. Hover for the reason. The number on the icon counts the selected rank in your bags. The timer turns orange at five minutes or ten charges and red at one minute or three charges.
 
-The right side shows the lifetime total under the Pick Pocket icon. Shift-drag either hand header or the amount to move the combined panel. Holding modifier keys while clicking a poison prevents application.
+Shift-drag either hand header or the amount to move the combined panel. Holding modifier keys while clicking a poison prevents application.
 
 ## Pick Pocket
 
-The coin strip tracks confirmed direct income for this character since installation. Hover to see the last pickup and unconfirmed attempts since reload. The total excludes item value and later box contents.
+The right side of the panel shows lifetime income under **Pocket Money**. **Recent** shows four rows, newest at the top in green. Unused rows stay blank. Each credited pickup moves older entries down, dropping only the oldest once full. Equal amounts occupy separate rows. The total and up to four amounts are saved per character. Hover to see the same history and unconfirmed attempts since reload. The total excludes item value and later box contents.
 
 The ledger checks a living target or mouseover NPC. After Pick Pocket succeeds, a verified coin amount counts when that slot clears and the window closes, even without a separate chat receipt. After a macro changes targets it can also verify the coin source through a live nameplate. It preserves an earlier open pickup during repeated presses.
 

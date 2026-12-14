@@ -2,6 +2,7 @@ local _, addon = ...
 
 -- Zero keeps the banner until the hand is coated again.
 addon.bannerDurations = {30, 60, 120, 300, 0}
+addon.recentLimit = 4
 
 -- Rebuild the allowlist on every load, including upgrades from schema 1.
 local function enabled(module)
@@ -23,6 +24,17 @@ function addon.prepareDatabase(saved)
     if type(copper) ~= "number" or copper < 0 or copper > 9007199254740991
         or copper ~= math.floor(copper) then
         return nil
+    end
+    -- Older installs have a lifetime total but no individual pickups.
+    local recent, remaining = {}, copper
+    local history = saved.ledger.recentCopper
+    if type(history) == "table" then
+        for i = 1, addon.recentLimit do
+            local amount = history[i]
+            if type(amount) ~= "number" or not (amount > 0 and amount <= remaining)
+                or amount ~= math.floor(amount) then break end
+            recent[i], remaining = amount, remaining - amount
+        end
     end
     local positions = {}
     if saved.schema == 2 then
@@ -65,7 +77,8 @@ function addon.prepareDatabase(saved)
         minimapStep = step,
         locked = saved.locked == true,
         positions = positions,
-        ledger = { enabled = enabled(saved.ledger), lifetimeCopper = copper, visible = saved.ledger.visible ~= false },
+        ledger = { enabled = enabled(saved.ledger), lifetimeCopper = copper,
+            recentCopper = recent, visible = saved.ledger.visible ~= false },
         poisons = { enabled = enabled(saved.poisons), visible = visible },
     }
 end

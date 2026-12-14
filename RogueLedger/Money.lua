@@ -1,6 +1,6 @@
 local _, addon = ...
 local frame, strip, tracker, parse, victim, castMouse
-local last, skipped = nil, 0
+local skipped = 0
 local spell = 921
 local ready = false
 local status = "disabled"
@@ -12,9 +12,9 @@ local function dismissReview()
     if reviewButton then reviewButton:Hide() end
 end
 
-local function coins(n)
+local function coins(n, size)
     if C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString then
-        local ok, value = pcall(C_CurrencyInfo.GetCoinTextureString, n, 14)
+        local ok, value = pcall(C_CurrencyInfo.GetCoinTextureString, n, size or 14)
         if ok and value and value ~= "" then return value end
     end
     return string.format("%dg %ds %dc", math.floor(n / 10000), math.floor(n / 100) % 100, n % 100)
@@ -25,6 +25,18 @@ local function draw()
     strip:SetShown(db.visible and db.enabled)
     strip.text:SetText((ready and "" or "Paused  ") .. coins(db.lifetimeCopper))
     local width = math.max(100, strip.text:GetStringWidth() + 20)
+    for i = 1, addon.recentLimit do
+        local row = strip.rows[i]
+        local amount = db.recentCopper[i]
+        if amount then
+            row:SetText("+" .. coins(amount, 11))
+            if i == 1 then row:SetTextColor(0.50, 0.94, 0.61)
+            else row:SetTextColor(0.91, 0.91, 0.94) end
+            width = math.max(width, row:GetStringWidth() + 20)
+        else
+            row:SetText("")
+        end
+    end
     strip:SetWidth(width)
     addon.sectionWidth("money", db.visible and db.enabled and width or 0)
 end
@@ -36,19 +48,26 @@ local function createStrip()
     strip:EnableMouse(true)
     addon.drag(strip)
     local heading = strip:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    heading:SetPoint("TOP", 0, -12)
-    heading:SetText("Pick Pocket")
-    local icon = strip:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(32, 32)
-    icon:SetPoint("CENTER", 0, 4)
-    icon:SetTexture(C_Spell and C_Spell.GetSpellTexture(spell) or 134400)
+    heading:SetPoint("TOP", 0, -3)
+    heading:SetText("Pocket Money")
     strip.text = strip:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    strip.text:SetPoint("TOP", icon, "BOTTOM", 0, -9)
+    strip.text:SetPoint("TOP", 0, -17)
+    local recent = strip:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    recent:SetPoint("TOP", 0, -35)
+    recent:SetText("Recent")
+    strip.rows = {}
+    for i = 1, addon.recentLimit do
+        local row = strip:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row:SetPoint("TOP", strip, "TOP", 0, -49 - (i-1)*15)
+        strip.rows[i] = row
+    end
     strip:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Pick Pocket • Lifetime")
+        GameTooltip:SetText("Pocket Money • Lifetime")
         GameTooltip:AddLine(coins(addon.db.ledger.lifetimeCopper))
-        if last then GameTooltip:AddLine("Last pickup: " .. coins(last)) end
+        local history = addon.db.ledger.recentCopper
+        if history[1] then GameTooltip:AddLine("Recent pickups (newest first)") end
+        for _, amount in ipairs(history) do GameTooltip:AddLine("+" .. coins(amount)) end
         GameTooltip:AddLine("Unconfirmed attempts since reload: " .. skipped)
         GameTooltip:AddLine("Shift-drag to move the panel")
         GameTooltip:Show()
@@ -279,7 +298,9 @@ credit = function(amount, fromSlot, fromStealth)
     if not ready or not db.enabled or amount > 9007199254740991 - db.lifetimeCopper then return end
     db.lifetimeCopper = db.lifetimeCopper + amount
     addon.stage(fromStealth and "stealthCredit" or (fromSlot and "slotCredit" or "credited"))
-    last = amount
+    local recent = db.recentCopper
+    for i = addon.recentLimit, 2, -1 do recent[i] = recent[i-1] end
+    recent[1] = amount
     draw()
 end
 
