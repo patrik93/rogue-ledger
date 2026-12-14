@@ -51,18 +51,19 @@ local function hide(slot)
 end
 
 function addon.resetReminder(slot)
-    states[slot] = nil
+    states[slot], states[-slot] = nil, nil
     hide(slot)
+    hide(-slot)
 end
 
 local function notify(slot, item)
-    local main = slot == INVSLOT_MAINHAND
+    local main = math.abs(slot) == INVSLOT_MAINHAND
     local frame = notices[slot]
     if not frame then
         frame = CreateFrame("Frame", nil, UIParent)
         frame:SetFrameStrata("HIGH")
         frame:SetSize(348, 48)
-        frame:SetPoint("CENTER", UIParent, "CENTER", 0, main and 162 or 110)
+        frame:SetPoint("CENTER", UIParent, "CENTER", 0, (main and 162 or 110) + (slot < 0 and 104 or 0))
         local bg = frame:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(0.06, 0.025, 0.02, 0.92)
@@ -81,23 +82,20 @@ local function notify(slot, item)
     frame:Show()
 end
 
-local function poll(slot, dt)
-    local weapon = addon.weaponID(slot)
-    local active, _, enabled = addon.remindersAllowed(slot, weapon)
+local function track(slot, weapon, dt, hand, active)
     local state = states[slot]
     if not active then
         -- Pause an existing banner during a temporary mute. A new coating
         -- applied while muted must still dismiss it.
-        if enabled and state and state.weapon == weapon and state.visibleTime
-            and addon.readHand(slot).state == "bare" then
+        if state and state.weapon == weapon and state.visibleTime and hand.state == "bare" then
             hide(slot)
             state.paused = true
             return 0
         end
-        addon.resetReminder(slot)
+        states[slot] = nil
+        hide(slot)
         return 0
     end
-    local hand = addon.readHand(slot)
     if not state or state.weapon ~= weapon then
         hide(slot)
         state = {weapon = weapon}
@@ -109,9 +107,6 @@ local function poll(slot, dt)
         state.visibleTime, state.paused = nil, nil
         state.bare, state.expired = nil, nil
         return addon.warning(hand)
-    elseif hand.state ~= "bare" then
-        addon.resetReminder(slot)
-        return 0
     end
     -- Require two bare reads even on login. Only an observed transition
     -- from a known coating can trigger an expiration banner.
@@ -134,7 +129,39 @@ local function poll(slot, dt)
             state.paused = nil
         end
     end
-    return missingLabel(slot, weapon) and 2 or 0
+    return 0
+end
+
+local bare = {state="bare"}
+local function poll(slot, dt)
+    local weapon = addon.weaponID(slot)
+    local active, _, enabled = addon.remindersAllowed(slot, weapon)
+    if not enabled then addon.resetReminder(slot) return 0 end
+    local hand = addon.readHand(slot)
+    if hand.state ~= "bare" and hand.state ~= "stone" and hand.state ~= "poison" then
+        addon.resetReminder(slot)
+        return 0
+    end
+    -- Once both effects are observed, keep independent timers and banners.
+    -- Negative keys are internal only and never passed to inventory APIs.
+    local extra = states[-slot]
+    local prior = states[slot]
+    local dual = hand.stone or (extra and extra.weapon == weapon)
+        or (prior and prior.weapon == weapon and prior.stacked)
+    local level
+    if dual then
+        local poison = addon.activeCoating(hand, false) or bare
+        local stone = addon.activeCoating(hand, true) or bare
+        local poisonLevel = track(slot, weapon, dt, poison, active and (not hand.partial or poison ~= bare))
+        local stoneLevel = track(-slot, weapon, dt, stone, active and (not hand.partial or stone ~= bare))
+        if states[slot] then states[slot].stacked = true end
+        level = math.max(poisonLevel, stoneLevel)
+    else
+        if extra then addon.resetReminder(slot) end
+        level = track(slot, weapon, dt, hand, active)
+    end
+    if active and hand.state == "bare" and missingLabel(slot, weapon) then return 2 end
+    return level
 end
 
 local function update(_, dt)

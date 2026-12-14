@@ -89,6 +89,21 @@ C_PaperDollInfo.GetTemporaryEnchantmentInfo = function() return nil end
 main, off = addon.readHand(16), addon.readHand(17)
 assert(main.state == "poison" and main.seconds == 60 and main.charges == 8)
 assert(off.state == "stone" and off.item == 12404 and addon.warning(off) == 2)
+entries[0][3] = {hasEnchant=true, enchantType=2, enchantID=40, timeLeft=131000}
+main = addon.readHand(16)
+assert(main.item == 6947 and main.stone.item == 2862 and main.stone.seconds == 131)
+C_PaperDollInfo.GetTemporaryEnchantmentInfo = function()
+    return {enchantID=323, hasExpirationTime=true, remainingTimeMs=610000}
+end
+main = addon.readHand(16)
+assert(main.seconds == 610 and main.stone.seconds == 131 and main.charges == 8)
+assert(addon.activeCoating(main, "sharp").item == 2862 and addon.activeCoating(main, false).item == 6947)
+entries[0][2], entries[0][3] = entries[0][3], entries[0][2]
+C_PaperDollInfo.GetTemporaryEnchantmentInfo = function() return {enchantID=40} end
+main = addon.readHand(16)
+assert(main.item == 6947 and main.stone.seconds == 131)
+C_PaperDollInfo.GetTemporaryEnchantmentInfo = function() return nil end
+entries[0][3] = nil
 entries[0][2].timeLeft = 0
 assert(addon.readHand(16).state == "bare")
 entries[1][1].timeLeft = secret

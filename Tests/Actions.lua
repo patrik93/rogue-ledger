@@ -97,6 +97,12 @@ local b = addon.createPoisonButton({slot=16}, choice.family, 1)
 addon.paintPoison(b, addon.readHand(16), weapons[16], choice)
 b.scripts.PreClick(b)
 assert(b.blocked and not b.attributes.type and not b.attributes.item)
+local both = {state="poison", item=6947, stone={state="stone", item=12404, seconds=44}}
+addon.paintPoison(b, both, weapons[16], choice)
+assert(b.active == both.stone and b.coating == 12404)
+local p = addon.createPoisonButton({slot=16}, addon.families[1], 1)
+addon.paintPoison(p, both, weapons[16], {id=6947, count=4, usable=true})
+assert(p.active == both and p.coating == 6947)
 assert(loadfile("RogueLedger/Diagnostics.lua"))("RogueLedger", addon)
 C_Item.GetItemNameByID = function(id) return "test" .. id end
 local output, original = {}, print

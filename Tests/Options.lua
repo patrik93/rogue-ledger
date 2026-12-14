@@ -138,7 +138,15 @@ for slot=16,17 do
 end
 checks[13]:SetChecked(false)
 checks[13]:OnClick()
-assert(rows[16].timer.text == "! 00:59" and rows[17].timer.text == "! 01:00")
+assert(rows[16].timer.text == "! 00:59" and rows[17].timer.text:find("! 01:00", 1, true))
+addon.readHand = function(slot)
+    if slot == 16 then return {state="poison", item=6947, seconds=59} end
+    return {state="poison", item=6947, seconds=720, stone={state="stone", item=12404, seconds=58}}
+end
+checks[13]:OnClick()
+assert(rows[17].stoneTimer.shown and rows[17].stoneTimer.text:find("! 00:58", 1, true))
+assert(rows[17].timer.text:find("12:00", 1, true) and rows[17].timer.green == 0.83)
+assert(rows[17].stoneTimer.green == 0.26 and not rows[16].stoneTimer.shown)
 assert(rows[16].highlight.shown and rows[17].highlight.shown)
 checks[9]:SetChecked(false)
 checks[9]:OnClick()

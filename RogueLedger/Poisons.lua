@@ -72,7 +72,7 @@ local function weaponEffect(slot)
     if index == nil then return end
     local entries = C_Item.GetWeaponEnchantInfo(index)
     if not readable(entries) or type(entries) ~= "table" then return end
-    local found
+    local poison, stone, other
     for _, entry in ipairs(entries) do
         if not readable(entry) or not readable(entry.hasEnchant) then return nil, "restricted" end
         if entry.hasEnchant then
@@ -82,15 +82,17 @@ local function weaponEffect(slot)
                 local id, ms = number(entry.enchantID), number(entry.timeLeft)
                 if not id or not ms then return nil, "restricted" end
                 if ms > 0 then
-                    local known = items[id] or stoneEffects[id]
-                    if not found or (known and not found.item) then
-                        found = coating(id, ms, number(entry.charges))
-                        found.enchant = id
-                    end
+                    local effect = coating(id, ms, number(entry.charges))
+                    effect.enchant = id
+                    if effect.state == "poison" then poison = effect
+                    elseif effect.state == "stone" then stone = effect
+                    else other = effect end
                 end
             end
         end
     end
+    if poison then poison.stone = stone end
+    local found = poison or stone or other
     return found, found and "active" or "none"
 end
 
@@ -122,7 +124,34 @@ local function readSlot(slot)
     if readable(info.hasExpirationTime) and info.hasExpirationTime then
         ms = number(info.remainingTimeMs)
     end
-    return coating(id, ms, number(info.chargesRemaining))
+    local primary = coating(id, ms, number(info.chargesRemaining))
+    -- The slot API can return just the poison while a stone is also active.
+    -- Keep its timing for the matching effect and merge the other category.
+    local list, status = addon.weaponEffect(slot)
+    primary.partial = status == "restricted" or status == "unavailable"
+    if list and primary.state == "poison" then
+        primary.stone = list.state == "stone" and list or list.stone
+        if list.item == primary.item then
+            primary.seconds = primary.seconds or list.seconds
+            primary.charges = primary.charges or list.charges
+        end
+    elseif list and primary.state == "stone" then
+        local stone = list.stone or list
+        if stone.item == primary.item then primary.seconds = primary.seconds or stone.seconds end
+        if list.state == "poison" then
+            list.stone = primary
+            return list
+        end
+    end
+    return primary
+end
+
+function addon.activeCoating(hand, isStone)
+    if isStone then
+        if hand.state == "stone" then return hand end
+        return hand.stone
+    end
+    if hand.state == "poison" then return hand end
 end
 
 function addon.readHand(slot)

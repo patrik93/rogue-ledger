@@ -1,6 +1,6 @@
-# RogueLedger 0.7.4 • WoW Forever development build
+# RogueLedger 0.7.5 • WoW Forever development build
 
-Extract [RogueLedger-0.7.4-dev.zip](RogueLedger-0.7.4-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.5-dev.zip](RogueLedger-0.7.5-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
@@ -12,11 +12,11 @@ Confirmed income continues to count while hidden. Reopening refreshes the poison
 
 ## Coating reminders
 
-Choose **Expiration banner duration** in `/rledger options`. The choices are 30s, 60s, **120s** (default), 300s and **Until reapply**. Each hand has its own banner. Applying a poison or stone clears that hand's banner immediately. Temporary mutes pause visible time. Changing the duration also affects banners still active.
+Choose **Expiration banner duration** in `/rledger options`. The choices are 30s, 60s, **120s** (default), 300s and **Until reapply**. When both a poison and a stone are detected on a hand, each has its own expiration banner. Reapplying that effect clears its banner. Temporary mutes pause visible time. Changing the duration also affects banners still active.
 
 **Highlight missing or expired coatings** starts enabled. After two bare readings on an eligible hand the header shows **Missing** in red and the minimap border turns red. If RogueLedger saw the coating disappear, it shows **Expired** even after the banner times out. Reloading, changing weapons or disabling reminders clears active banners. The duration preference is saved per character.
 
-If the timer shows `--:--` during an active coating, enable `/rledger debug`, then use `/rledger probe` to compare the inventory slot and weapon readings. The weapon reading is used as a fallback when the inventory slot reports no enchant. Toggle debug off again to clear the history.
+If the timer shows `--:--` during an active coating, enable `/rledger debug`, then use `/rledger probe` to compare the inventory slot and weapon readings. The weapon list supplements the inventory slot so both active effects can be displayed. Toggle debug off again to clear the history.
 
 Open `/rledger options` to configure visual reminders per hand. The timer and minimap border turn amber at five minutes or ten poison charges, then red at one minute or three charges. When alerts are active, the hand header also lights up and a red timer shows an exclamation mark. The minimap uses the more urgent hand. Collapsing the panel keeps reminders running.
 
@@ -30,9 +30,11 @@ Right-click the minimap icon or enter `/rledger options` to open the settings wi
 
 ## Weapon stones
 
+An active sharpening stone or weightstone has a green outline on its matching button and an in-game icon beside its countdown. When both effects are active, the poison timer is on the left and the stone timer is on the right. Hover over the hand header for both names. The more urgent effect determines the header and minimap warning.
+
 Open `/rledger options` and enable **Show sharpening stones and weightstones**. This option starts off. A gap separates compatible stones from the poisons on each row. Click a stone to apply it to that hand outside combat. Check the tooltip before replacing an active coating. The top number shows the bonus and the bottom number shows carried stock for that item.
 
-**Only show the strongest usable stone** starts checked. The addon prefers the highest usable flat damage bonus in the bags for each hand. It falls back to Elemental Sharpening Stone for critical chance. Turn this option off to see all carried compatible tiers in descending order, including Elemental. Unusable tiers appear gray. If WoW confirms no compatible tier is usable, strongest mode keeps the highest matching tier visible in gray with clicks disabled. No stone icons appear if the bags have none for that hand. Bank items are excluded.
+**Only show the strongest usable stone** starts checked. The addon prefers the highest usable flat damage bonus in the bags for each hand. It falls back to Elemental Sharpening Stone for critical chance. Turn this option off to see all carried compatible tiers in descending order, including Elemental. Unusable tiers appear gray. If WoW confirms no compatible tier is usable, strongest mode keeps the highest matching tier visible in gray with clicks disabled. Stone buttons are limited to carried tiers. The active buff remains visible in the header even when its button is hidden or the last stone has been used. Bank items are excluded.
 
 The catalog covers Rough, Coarse, Heavy, Solid and Dense stones plus the two Elemental item variants. Other specialized effects are left protected. The display and targeting still need testing in Forever.
 

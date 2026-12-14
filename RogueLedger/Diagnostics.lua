@@ -75,6 +75,9 @@ local function sample(label, slot)
     if not ok then result = "unavailable" end
     local effect, status = addon.weaponEffect(slot)
     local second = effect and ("enchant=" .. numberField(effect.enchant) .. " seconds=" .. numberField(effect.seconds)) or status
+    if effect and effect.stone then
+        second = second .. " stone=" .. numberField(effect.stone.enchant) .. " seconds=" .. numberField(effect.stone.seconds)
+    end
     local line = label .. " slot " .. result .. " / weapon " .. second
     append(line)
     print(line)
@@ -82,7 +85,7 @@ end
 
 local function stoneStatus(panelEnabled)
     local settings = addon.db.stones
-    print("RogueLedger 0.7.4", panelEnabled and "Panel on" or "Panel off",
+    print("RogueLedger 0.7.5", panelEnabled and "Panel on" or "Panel off",
         settings.enabled and "Stones on" or "Stones off", settings.strongest and "Strongest" or "All tiers")
     for _, slot in ipairs({INVSLOT_MAINHAND, INVSLOT_OFFHAND}) do
         local id, kind = addon.weaponID(slot)
@@ -120,11 +123,15 @@ function addon.diagnostics(command, poisonsEnabled)
             print(slot == INVSLOT_MAINHAND and "Main hand" or "Off hand", hand.state,
                 hand.seconds and (hand.seconds .. "s") or "no timer", levels[level],
                 status or (muted and ("muted - " .. muted)) or (hand.item and "alerts on" or "no tracked coating"))
+            if hand.stone then
+                local stoneLevel = addon.reminderDisplay(slot, addon.weaponID(slot), hand.stone)
+                print("  Stone", hand.stone.seconds .. "s", levels[stoneLevel])
+            end
         end
     elseif command == "debug" then
         active = not active
         if not active then history = {} end
-        print(active and "RogueLedger 0.7.4 diagnostics on. Use /rledger debug show." or "Diagnostics off and cleared.")
+        print(active and "RogueLedger 0.7.5 diagnostics on. Use /rledger debug show." or "Diagnostics off and cleared.")
     elseif command == "debug show" then
         print("Diagnostic entries in memory", #history)
         for i = math.max(1, #history - 9), #history do print(history[i]) end

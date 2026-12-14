@@ -140,6 +140,19 @@ for _, seconds in ipairs({30,60,300,0}) do
     end
     assert(not banners[2].visible)
 end
+addon.resetReminder(16)
+local fresh = {state="poison", item=6947, seconds=800}
+local stacked = {state="poison", item=6947, seconds=800, stone={state="stone", item=2862, seconds=45}}
+hands[16], hands[17] = stacked, fresh
+tick()
+assert(border == 2)
+hands[16] = fresh
+tick()
+tick()
+assert(border == 0 and banners[3].visible)
+hands[16] = stacked
+tick()
+assert(not banners[3].visible)
 addon.setReminders(false)
 assert(not clock.OnUpdate and border == 0)
 print("Reminder checks passed")

@@ -70,9 +70,10 @@ local function prepare(button)
         local item, _, canUse = addon.bestRank(button.family)
         id, usable = item, canUse
     end
+    local effect = addon.activeCoating(hand, button.family.stone)
     if not usable or id ~= button.item or not button.weapon
         or addon.weaponID(button.slot) ~= button.weapon
-        or hand.state ~= button.state or hand.item ~= button.coating
+        or hand.state ~= button.state or (effect and effect.item) ~= button.coating
         or not known(hand) then return end
     button:SetAttribute("item", "item:" .. id)
     button:SetAttribute("type", "item")
@@ -86,6 +87,11 @@ local function tooltip(self)
             self.family.bonus .. " weapon damage")
     end
     GameTooltip:AddLine(self.label .. "  •  In bags at this rank: " .. self.count)
+    if self.active then
+        local time = self.active.seconds
+        local suffix = time and string.format(" (%02d:%02d)", math.floor(time / 60), time % 60) or ""
+        GameTooltip:AddLine("Active on " .. self.label .. suffix, 0.35, 0.96, 0.53)
+    end
     if self.blocked then
         GameTooltip:AddLine(self.blocked, 1, 0.55, 0.35)
     else
@@ -127,16 +133,17 @@ end
 
 function addon.paintPoison(button, hand, weaponID, rank)
     button.item, button.count = rank.id, rank.count
-    button.weapon, button.coating, button.state = weaponID, hand.item, hand.state
+    local effect = addon.activeCoating(hand, button.family.stone)
+    button.weapon, button.coating, button.state = weaponID, effect and effect.item, hand.state
     button.blocked = reason(button, hand, rank.usable)
     button.icon:SetTexture(rank.icon)
     button.icon:SetDesaturated(button.blocked ~= nil)
     button.icon:SetAlpha(button.blocked and 0.45 or 1)
     button.countText:SetText(rank.count)
-    local active = false
+    button.active = nil
     for _, item in ipairs(button.family) do
-        if item == hand.item then active = true break end
+        if item == button.coating then button.active = effect break end
     end
-    button.edge:SetShown(active)
+    button.edge:SetShown(button.active ~= nil)
     if GameTooltip:IsOwned(button) then tooltip(button) end
 end

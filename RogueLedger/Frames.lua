@@ -12,6 +12,7 @@ local function handTip(self)
     GameTooltip:SetText(self.label)
     GameTooltip:AddLine(self.hand.item and addon.itemName(self.hand.item) or labels[self.hand.state])
     if self.hand.charges then GameTooltip:AddLine("Charges: " .. self.hand.charges) end
+    if self.hand.stone then GameTooltip:AddLine(addon.itemName(self.hand.stone.item), 0.35, 0.96, 0.53) end
     if self.muted then GameTooltip:AddLine("Alerts muted - " .. self.muted, 1, 0.75, 0.35) end
     if self.hand.state == "other" then GameTooltip:AddLine("Unrecognized effect. No expiration alert.") end
     GameTooltip:AddLine("Use /rledger options to choose poisons and stones.")
@@ -50,6 +51,8 @@ local function row(label, slot, offset)
     title:SetText(label)
     cell.timer = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     cell.timer:SetPoint("RIGHT", -6, 0)
+    cell.stoneTimer = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    cell.stoneTimer:SetPoint("RIGHT", -6, 0)
     return cell
 end
 
@@ -66,6 +69,7 @@ end
 local function prepareRow(cell)
     local weaponID, kind = addon.weaponID(cell.slot)
     cell.weapon = weaponID
+    cell.handle.hand = addon.readHand(cell.slot)
     if addon.db.stones.enabled and not cell.stones and not InCombatLockdown() then
         cell.stones = {}
         for i, family in ipairs(addon.stones) do
@@ -78,19 +82,38 @@ local function prepareRow(cell)
     return #cell.choices
 end
 
+local function paintTimer(text, effect, level, alert, status, withIcon)
+    local color = colors[level]
+    local seconds = effect.seconds
+    local timer = seconds and string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60) or "--:--"
+    local prefix = ""
+    if withIcon then
+        prefix = "|T" .. (C_Item.GetItemIconByID(effect.item) or 134400) .. ":14:14|t "
+    end
+    text:SetText(status or (prefix .. (alert == 2 and "! " or "") .. timer))
+    text:SetTextColor(color[1], color[2], color[3])
+end
+
 local function render(cell, ranks, count, width, left)
-    local hand = addon.readHand(cell.slot)
-    cell.handle.hand = hand
+    local hand = cell.handle.hand
     local level, alert, muted, status = addon.reminderDisplay(cell.slot, cell.weapon, hand)
     cell.handle.muted = muted
+    local dual = hand.stone ~= nil
+    if cell.dual ~= dual then
+        cell.dual = dual
+        cell.timer:ClearAllPoints()
+        cell.timer:SetPoint("RIGHT", dual and -80 or -6, 0)
+        cell.stoneTimer:SetShown(dual)
+    end
+    paintTimer(cell.timer, hand, level, alert, status, dual or hand.state == "stone")
+    if dual then
+        local stoneLevel, stoneAlert = addon.reminderDisplay(cell.slot, cell.weapon, hand.stone)
+        paintTimer(cell.stoneTimer, hand.stone, stoneLevel, stoneAlert, nil, true)
+        alert = math.max(alert, stoneAlert)
+    end
     if alert == 2 then cell.highlight:SetColorTexture(0.7, 0.025, 0.01, 0.55)
     elseif alert == 1 then cell.highlight:SetColorTexture(0.65, 0.32, 0.01, 0.38) end
     cell.highlight:SetShown(alert > 0)
-    local color = colors[level]
-    local seconds = hand.seconds
-    local timer = seconds and string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60) or "--:--"
-    cell.timer:SetText(status or (alert == 2 and "! " .. timer or timer))
-    cell.timer:SetTextColor(color[1], color[2], color[3])
     local empty = count + #cell.choices == 0
     if cell.width ~= width or cell.empty ~= empty then
         cell.width, cell.empty = width, empty
@@ -138,7 +161,10 @@ local function refresh()
     local stones = math.max(prepareRow(panel.main), prepareRow(panel.off))
     local gap = count > 0 and stones > 0 and 8 or 0
     local span = (count + stones) * 34 + gap
-    local width = math.max(132, span + 6)
+    local main, off = panel.main.handle.hand, panel.off.handle.hand
+    local dual = main.stone or off.stone
+    local singleStone = main.state == "stone" or off.state == "stone"
+    local width = math.max(dual and 226 or (singleStone and 154 or 132), span + 6)
     local left = (width - span + 4) / 2
     render(panel.main, ranks, count, width, left)
     render(panel.off, ranks, count, width, left)
