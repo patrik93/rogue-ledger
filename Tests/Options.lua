@@ -1,0 +1,89 @@
+-- Synthetic UI controls. Verify all 32 combinations against both hands.
+local addon = {}
+local checks, rows, all = {}, {}
+INVSLOT_MAINHAND, INVSLOT_OFFHAND = 16, 17
+UIParent = {}
+GameTooltip = {IsOwned = function() return false end}
+C_Item = {GetItemIconByID = function(id) return id end}
+local function noop() end
+local methods = {}
+for _, key in ipairs({"SetSize", "SetWidth", "SetFrameStrata", "SetClampedToScreen",
+    "SetMovable", "EnableMouse", "RegisterForDrag", "SetColorTexture", "SetTexture",
+    "SetAllPoints", "SetHitRectInsets", "SetTextColor", "ClearAllPoints", "RegisterEvent", "SetJustifyH"}) do
+    methods[key] = noop
+end
+function methods:SetScript(key, fn) self[key] = fn end
+function methods:SetPoint(_, x) self.x = x end
+function methods:SetShown(value) self.shown = value end
+function methods:Show() self.shown = true end
+function methods:IsShown() return self.shown end
+function methods:SetText(text) if text == "All poisons" then all = self end end
+function methods:SetChecked(value) self.checked = value end
+function methods:GetChecked() return self.checked end
+function CreateFrame(kind)
+    local frame = setmetatable({shown=true}, {__index = methods})
+    if kind == "CheckButton" then checks[#checks+1] = frame end
+    return frame
+end
+function methods:CreateTexture() return CreateFrame("Texture") end
+function methods:CreateFontString() return CreateFrame("Font") end
+function InCombatLockdown() return false end
+for _, file in ipairs({"Database", "Poisons", "Frames"}) do
+    assert(loadfile("RogueLedger/" .. file .. ".lua"))("RogueLedger", addon)
+end
+addon.db = addon.prepareDatabase(nil)
+addon.sharedPanel, addon.drag = noop, noop
+addon.sectionWidth = function(_, width) addon.width = width end
+addon.readHand = function() return {state="bare"} end
+addon.weaponID = function(slot) return slot end
+addon.bestRank = function(family) return family[1], 1, true end
+function addon.createPoisonButton(parent, family, i)
+    rows[parent.slot] = parent
+    local b = CreateFrame("Button")
+    b.family, b.slot = family, parent.slot
+    return b
+end
+function addon.paintPoison(button, _, slot, rank)
+    assert(button.shown and button.slot == slot and button.family[1] == rank.id)
+end
+addon.setPoisonDisplay(true)
+addon.toggleOptions()
+assert(#checks == 7 and addon.width == 176)
+assert(not checks[6].checked and checks[7].checked)
+for mask = 0, 31 do
+    for i = 1, 5 do
+        local check = checks[i]
+        check:SetChecked(math.floor(mask / 2^(i-1)) % 2 == 1)
+        check:OnClick()
+    end
+    for slot = 16, 17 do
+        local previous
+        for i, b in ipairs(rows[slot].buttons) do
+            assert(b.shown == checks[i].checked and b.family == addon.families[i])
+            if b.shown then
+                assert(b.x >= 0 and b.x + 30 <= addon.width)
+                assert(not previous or b.x == previous + 34)
+                previous = b.x
+            end
+        end
+    end
+end
+checks[1]:SetChecked(false)
+checks[1]:OnClick()
+all:OnClick()
+for i = 1, 5 do assert(checks[i].checked) end
+assert(not checks[6].checked)
+assert(addon.width == 176)
+addon.weaponID = function(slot) return slot, slot == 16 and "sharp" or "blunt" end
+checks[6]:SetChecked(true)
+checks[6]:OnClick()
+assert(addon.width == 218)
+assert(rows[16].stones[addon.stones[1]].shown and not rows[17].stones[addon.stones[1]].shown)
+assert(rows[17].stones[addon.stones[6]].shown and not rows[16].stones[addon.stones[6]].shown)
+checks[7]:SetChecked(false)
+checks[7]:OnClick()
+assert(addon.width == 388 and rows[16].stones[addon.stones[11]].shown)
+checks[6]:SetChecked(false)
+checks[6]:OnClick()
+assert(addon.width == 176 and not rows[16].stones[addon.stones[1]].shown)
+print("Poison display options passed")

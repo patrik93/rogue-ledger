@@ -1,0 +1,243 @@
+-- Synthetic WoW event adapter. No game client, saved files or chat history.
+local addon = {db = {ledger = {visible = true, enabled = true, lifetimeCopper = 0}}}
+local ledger = addon.db.ledger
+local now, open, dead, player, split, source = 0, false, false, false, false, "Creature-1"
+local subscriptions, scripts, visible = {}, {}, false
+local function noOp() end
+local widget = {
+    SetSize = noOp, SetPoint = noOp, SetColorTexture = noOp, SetTexture = noOp,
+    SetText = noOp, SetAllPoints = noOp, EnableMouse = noOp, SetWidth = noOp,
+    SetShown = function(_, value) visible = value end,
+    GetStringWidth = function() return 55 end,
+}
+function widget:CreateTexture() return self end
+function widget:CreateFontString() return self end
+function widget:SetScript() end
+local listener = {}
+function listener:RegisterUnitEvent(event, unit) assert(unit == "player") subscriptions[event] = true end
+function listener:RegisterEvent(event) subscriptions[event] = true end
+function listener:UnregisterEvent(event) subscriptions[event] = nil end
+function listener:SetScript(event, fn) scripts[event] = fn end
+UIParent = {}
+local review = { scripts = {} }
+setmetatable(review, {__index = widget})
+function review:SetScript(key, fn) self.scripts[key] = fn end
+function review:Show() self.shown = true end
+function review:Hide() self.shown = false end
+review.RegisterForClicks = noOp
+function CreateFrame(kind, _, parent)
+    if kind == "Button" then return review end
+    return parent and widget or listener
+end
+addon.sharedPanel = function() return UIParent end
+addon.sectionWidth, addon.drag, addon.stage = noOp, noOp, noOp
+Enum = {LootSlotType = {Money = 2}}
+GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
+YOU_LOOT_MONEY = "You loot %s."
+function GetTime() return now end
+function GetNumLootItems() return open and 1 or 0 end
+function GetLootSlotType() return 2 end
+function GetLootSlotInfo() return 123, "1 Silver 5 Copper", 0 end
+function GetLootSourceInfo()
+    if split then return source, 0, "Creature-2", 0 end
+    return source, 0
+end
+function UnitIsPlayer() return player end
+function UnitPlayerControlled() return false end
+function UnitExists() return true end
+function UnitIsDeadOrGhost() return dead end
+function UnitGUID() assert(not player) return "Creature-1" end
+for _, file in ipairs({"Receipts", "Ledger", "Money"}) do
+    assert(loadfile("RogueLedger/" .. file .. ".lua"))("RogueLedger", addon)
+end
+assert(addon.ledgerCheck())
+local parse = addon.coinParser("%d Gold", "%d Silber", "%d Kupfer", "Ihr erbeutet %s.")
+assert(parse("Ihr erbeutet 4 Silber, 2 Kupfer.", true) == 402)
+assert(not parse("4 Silber", true) and not parse("1 Kupfer 2 Kupfer", false))
+local function event(key, ...)
+    if subscriptions[key] then scripts.OnEvent(listener, key, ...) end
+end
+local function cast()
+    open = false
+    event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 921)
+    open = true
+    event("LOOT_READY")
+    event("LOOT_OPENED")
+end
+local function take()
+    event("LOOT_SLOT_CLEARED", 1)
+    event("CHAT_MSG_MONEY", "You loot 1 Silver 5 Copper.")
+    event("LOOT_CLOSED")
+    open = false
+end
+addon.setLedger(true)
+assert(visible and not subscriptions.CHAT_MSG_MONEY)
+cast()
+assert(subscriptions.CHAT_MSG_MONEY)
+now = 25
+take()
+take()
+assert(ledger.lifetimeCopper == 105 and not subscriptions.CHAT_MSG_MONEY)
+addon.toggleMoney()
+assert(not visible)
+cast()
+event("CHAT_MSG_MONEY", "You loot 1 Silver 5 Copper.")
+take()
+assert(ledger.lifetimeCopper == 210)
+cast()
+event("LOOT_CLOSED")
+take()
+split = true
+cast()
+take()
+split = false
+player = true
+cast()
+take()
+player = false
+dead = true
+cast()
+take()
+dead = false
+source = "Creature-2"
+cast()
+take()
+source = "Creature-1"
+cast()
+event("CHAT_MSG_MONEY", "You loot 1 Copper.")
+take()
+cast()
+addon.setLedger(false)
+take()
+assert(not next(subscriptions) and ledger.lifetimeCopper == 210)
+addon.setLedger(true)
+-- Auto-loot can complete before spell success. No credit until success.
+event("UNIT_SPELLCAST_SENT", "player", nil, nil, 921)
+event("LOOT_READY")
+open = true
+event("LOOT_OPENED")
+take()
+assert(ledger.lifetimeCopper == 210)
+event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 921)
+assert(ledger.lifetimeCopper == 315)
+-- Missing success never commits, even if a receipt was observed.
+event("UNIT_SPELLCAST_SENT", "player", nil, nil, 921)
+open = true
+event("LOOT_READY")
+take()
+now = now + 3
+scripts.OnUpdate()
+assert(ledger.lifetimeCopper == 315 and not subscriptions.CHAT_MSG_MONEY)
+-- An unavailable label can use a personal receipt after NPC and slot match.
+function GetLootSlotInfo() return 123, nil, 0 end
+cast()
+take()
+assert(ledger.lifetimeCopper == 420)
+-- Repeated successes, with loot visible only at the third notification.
+function GetLootSlotInfo() return 123, "22 Copper", 0 end
+local success = "UNIT_SPELLCAST_SUCCEEDED"
+event(success, "player", nil, 921)
+event(success, "player", nil, 921)
+open = true
+event(success, "player", nil, 921)
+assert(subscriptions.CHAT_MSG_MONEY)
+event("CHAT_MSG_MONEY", "You loot 22 Copper.")
+event(success, "player", nil, 921)
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 442)
+-- Already readable on first success. A matching receipt survives until close.
+event(success, "player", nil, 921)
+event("CHAT_MSG_MONEY", "You loot 22 Copper.")
+assert(ledger.lifetimeCopper == 442)
+event("LOOT_CLOSED")
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 464)
+source = "Creature-2"
+event(success, "player", nil, 921)
+event("CHAT_MSG_MONEY", "You loot 22 Copper.")
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 464)
+local punctuation = addon.coinParser("%d Gold", "%d Silver", "%d Copper", "You loot %s")
+assert(punctuation("You loot 2 Copper.", true) == 2)
+open, source = false, "Creature-1"
+addon.toggleMoney()
+function UnitExists() return false end
+event("UNIT_SPELLCAST_SENT", "player", nil, nil, 921)
+assert(subscriptions.CHAT_MSG_MONEY)
+event("CHAT_MSG_MONEY", "You loot 22 Copper.")
+event(success, "player", nil, 921)
+now = now + 0.5
+scripts.OnUpdate()
+assert(review.shown and ledger.lifetimeCopper == 464)
+review.scripts.OnClick(review, "LeftButton")
+review.scripts.OnClick(review, "LeftButton")
+assert(not review.shown and ledger.lifetimeCopper == 486)
+event(success, "player", nil, 921)
+event("CHAT_MSG_MONEY", "You loot 22 Copper.")
+now = now + 0.5
+scripts.OnUpdate()
+review.scripts.OnClick(review, "RightButton")
+assert(not review.shown and ledger.lifetimeCopper == 486)
+function UnitExists(unit) return unit == "mouseover" end
+cast()
+event("LOOT_SLOT_CLEARED", 1)
+event("CHAT_MSG_MONEY", "You loot 22 Copper.")
+assert(ledger.lifetimeCopper == 508 and not review.shown)
+-- /cleartarget and /targetenemy can change selection before loot arrives.
+open = false
+local current, plate = "Creature-1", "Creature-1"
+function UnitExists(unit) return unit == "target" or unit == "nameplate3" end
+function UnitGUID(unit) return unit == "target" and current or plate end
+function UnitTokenFromGUID(id) assert(id == source) return "nameplate3" end
+event("UNIT_SPELLCAST_SENT", "player", nil, nil, 921)
+current = "Creature-2"
+event(success, "player", nil, 921)
+open = true
+event("LOOT_READY")
+event("UNIT_SPELLCAST_SENT", "player", nil, nil, 921)
+event("LOOT_SLOT_CLEARED", 1)
+event("CHAT_MSG_MONEY", "You loot 22 Copper.")
+assert(ledger.lifetimeCopper == 530)
+-- A recycled nameplate cannot establish that the victim is still alive.
+open, current, plate = false, "Creature-1", "Creature-3"
+event("UNIT_SPELLCAST_SENT", "player", nil, nil, 921)
+event(success, "player", nil, 921)
+current, open = "Creature-2", true
+event("LOOT_READY")
+event("LOOT_SLOT_CLEARED", 1)
+event("CHAT_MSG_MONEY", "You loot 22 Copper.")
+event("LOOT_CLOSED")
+now = now + 0.4
+scripts.OnUpdate()
+assert(ledger.lifetimeCopper == 530 and review.shown)
+review.scripts.OnClick(review, "RightButton")
+open, current, plate = false, "Creature-1", "Creature-1"
+function GetLootSlotInfo() return 123, "9 Copper", 0 end
+local function pocket()
+    open = false
+    event("UNIT_SPELLCAST_SENT", "player", nil, nil, 921)
+    event(success, "player", nil, 921)
+    open = true
+    event("LOOT_READY")
+end
+-- No CHAT_MSG_MONEY event. A duplicate close and late receipt must be inert.
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 539 and not subscriptions.CHAT_MSG_MONEY)
+event("LOOT_CLOSED")
+event("CHAT_MSG_MONEY", "You loot 9 Copper")
+assert(ledger.lifetimeCopper == 539)
+-- Uncollected coin, wrong slot, and normal corpse remain excluded.
+pocket()
+event("LOOT_CLOSED")
+pocket()
+event("LOOT_SLOT_CLEARED", 2)
+event("LOOT_CLOSED")
+dead = true
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 539)
+print("Ledger synthetic event tests passed")

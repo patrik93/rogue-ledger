@@ -1,0 +1,55 @@
+local _, addon = ...
+
+-- Rebuild the allowlist on every load, including upgrades from schema 1.
+local function enabled(module)
+    if type(module) == "table" and type(module.enabled) == "boolean" then
+        return module.enabled
+    end
+    return true
+end
+
+function addon.prepareDatabase(saved)
+    if saved == nil then
+        saved = { schema = 1, ledger = { lifetimeCopper = 0 } }
+    end
+    -- Never downgrade a newer schema or silently replace a damaged total.
+    if type(saved) ~= "table" or (saved.schema ~= 1 and saved.schema ~= 2) or type(saved.ledger) ~= "table" then
+        return nil
+    end
+    local copper = saved.ledger.lifetimeCopper
+    if type(copper) ~= "number" or copper < 0 or copper > 9007199254740991
+        or copper ~= math.floor(copper) then
+        return nil
+    end
+    local positions = {}
+    if saved.schema == 2 then
+        for _, key in ipairs({"money", "poisons"}) do
+            local pos = type(saved.positions) == "table" and saved.positions[key]
+            if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number"
+                and math.abs(pos.x) <= 10000 and math.abs(pos.y) <= 10000 then
+                positions[key] = { x = pos.x, y = pos.y }
+            end
+        end
+    end
+    local step = saved.minimapStep
+    -- Fractional steps allow free dragging and preserve old 30-degree positions.
+    if type(step) ~= "number" or not (step >= 0 and step < 12) then
+        step = 7
+    end
+    local stored = type(saved.poisons) == "table" and saved.poisons.visible
+    local visible = {}
+    for _, family in ipairs(addon.families) do
+        visible[family.key] = type(stored) ~= "table" or stored[family.key] ~= false
+    end
+    local stones = type(saved.stones) == "table" and saved.stones or {}
+    return {
+        schema = 2,
+        stones = {enabled = stones.enabled == true, strongest = stones.strongest ~= false},
+        minimap = saved.minimap == true,
+        minimapStep = step,
+        locked = saved.locked == true,
+        positions = positions,
+        ledger = { enabled = enabled(saved.ledger), lifetimeCopper = copper, visible = saved.ledger.visible ~= false },
+        poisons = { enabled = enabled(saved.poisons), visible = visible },
+    }
+end

@@ -1,0 +1,67 @@
+$ErrorActionPreference = 'Stop'
+$root = Join-Path $PSScriptRoot '..\RogueLedger'
+$manifest = Get-Content -LiteralPath (Join-Path $root 'RogueLedger.toc')
+$files = $manifest | Where-Object { $_ -match '\.lua$' }
+if (($files -join ',') -ne 'Database.lua,Diagnostics.lua,Poisons.lua,Layout.lua,Actions.lua,Frames.lua,Receipts.lua,Ledger.lua,Money.lua,Core.lua') { throw 'Review manifest changes' }
+if ((($manifest -match '^## SavedVariables') -join '') -ne '## SavedVariablesPerCharacter: RogueLedgerDB') { throw 'Review storage' }
+$source = ($files | ForEach-Object { Get-Content -LiteralPath (Join-Path $root $_) -Raw }) -join "`n"
+if ($source -match 'GetMoney|UnitName|GetAccount|SendChat|SendAddon|C_ChatInfo|CHAT_MSG_(?!MONEY")|RegisterAllEvents|loadstring|\bio\.|\bos\.|GetBattleNet|C_FriendList|C_Mail|C_AuctionHouse') {
+    throw 'Unexpected API'
+}
+$money = Get-Content -LiteralPath (Join-Path $root 'Money.lua') -Raw
+if ([regex]::Matches($source, 'UnitGUID').Count -ne 1 -or
+    $money -notmatch '(?s)UnitIsPlayer\(unit\).*?UnitPlayerControlled\(unit\).*?then return nil end\s+local id = UnitGUID\(unit\)' -or
+    ($money -replace 'function liveNPC\(unit\)|liveNPC\("(target|mouseover)"\)|liveNPC\(token\) == source', '') -match 'liveNPC\(' -or
+    -not $money.Contains('token:match("^nameplate%d+$")') -or
+    $money -match 'print\(|RogueLedgerDB|\.guid\s*=') { throw 'Review NPC scope and ledger output' }
+$events = [regex]::Matches($source, ':Register\w*Event\([^)]*\)')
+$expected = @('BAG_UPDATE_DELAYED','PLAYER_REGEN_DISABLED','PLAYER_REGEN_ENABLED','PLAYER_EQUIPMENT_CHANGED','CHAT_MSG_MONEY',
+    'LOOT_READY','LOOT_OPENED','LOOT_SLOT_CLEARED','LOOT_CLOSED','PLAYER_LEAVING_WORLD','ADDON_LOADED')
+$allowed = @($expected | ForEach-Object { ':RegisterEvent("' + $_ + '")' })
+$allowed += ':RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")'
+$allowed += ':RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")'
+if (Compare-Object $allowed @($events | ForEach-Object { $_.Value }) -CaseSensitive) { throw 'Review event subscriptions' }
+$monitor = Get-Content -LiteralPath (Join-Path $root 'Poisons.lua') -Raw
+if ($monitor -match 'RogueLedgerDB|GetContainer|GetInventoryItemLink|print\(') { throw 'Unexpected monitor data access' }
+if ($monitor -notmatch 'GetInventoryItemID\("player", slot\)' -or
+    $monitor -notmatch 'C_Item.GetItemCount, item, false, false, false, false') { throw 'Review inventory scope' }
+if ($source -notmatch 'local active = false' -or $source -notmatch 'local limit = 500') { throw 'Review diagnostic defaults' }
+$actions = Get-Content -LiteralPath (Join-Path $root 'Actions.lua') -Raw
+if ($actions -notmatch 'SetAttribute\("target-slot", b.slot\)' -or
+    $actions -notmatch 'SetAttribute\("item", "item:" \.\. id\)' -or
+    $actions -notmatch 'addon.weaponID\(button.slot\) ~= button.weapon' -or
+    $actions -notmatch 'InsecureActionButtonTemplate' -or
+    $source -match 'macrotext|CancelItemTempEnchantment|ReplaceEnchant|PickupInventoryItem|UseInventoryItem|UseItemByName') {
+    throw 'Review direct hand targeting and secure action scope'
+}
+$ui = Get-Content -LiteralPath (Join-Path $root 'Frames.lua') -Raw
+if ($ui -notmatch 'panel.main = row\("Main hand", INVSLOT_MAINHAND, 0\)' -or
+    $ui -notmatch 'panel.off = row\("Off hand", INVSLOT_OFFHAND, 56\)' -or
+    $ui -match 'weaponIcon|cell\.effect|cell\.icon' -or
+    $ui -notmatch 'panel:SetSize\(176, 112\)') { throw 'Review stacked poison rows' }
+$layout = Get-Content -LiteralPath (Join-Path $root 'Layout.lua') -Raw
+if (-not $money.Contains('strip:SetPoint("RIGHT")') -or -not $ui.Contains('panel:SetPoint("LEFT")') -or
+    -not $money.Contains('addon.sharedPanel()') -or -not $ui.Contains('addon.sharedPanel()') -or
+    -not $layout.Contains('poisonWidth + moneyWidth') -or $source.Contains('addon.position(')) {
+    throw 'Review shared panel layout'
+}
+if (-not $layout.Contains('local visible = not addon.db.minimap or expanded') -or
+    -not $layout.Contains('CreateFrame("Button", nil, Minimap)') -or
+    $layout -match 'setLedger|setPoisonDisplay|toggleMoney' -or
+    -not $ui.Contains('panel:SetScript("OnShow"')) { throw 'Review minimap visibility and refresh' }
+if ([regex]::Matches($source, 'GetCursorPosition').Count -ne 1 -or
+    $layout -notmatch '(?s)local function followRim\(self\)\s+if not self.dragging then return end.*?local x, y = GetCursorPosition\(\)' -or
+    -not $layout.Contains('self:SetScript("OnUpdate", nil)') -or
+    -not $layout.Contains('addon.db.minimapStep = self.step') -or
+    $layout -match 'addon\.stage|addon\.diagnostics|self\.(x|y)\s*=') {
+    throw 'Review minimap drag scope and retained data'
+}
+$database = Get-Content -LiteralPath (Join-Path $root 'Database.lua') -Raw
+if (-not $database.Contains('visible[family.key] = type(stored) ~= "table" or stored[family.key] ~= false') -or
+    -not $ui.Contains('button:SetShown(x ~= false)') -or -not $layout.Contains('addon.toggleOptions()') -or
+    -not $source.Contains('input == "options"')) { throw 'Review poison visibility settings and option controls' }
+if (-not $database.Contains('stones.enabled == true, strongest = stones.strongest ~= false') -or
+    -not $monitor.Contains('for _, family in ipairs(addon.stones)') -or
+    -not $actions.Contains('addon.stoneChoices(kind)') -or
+    -not $ui.Contains('addon.db.stones.enabled and not cell.stones')) { throw 'Review stone scope' }
+Write-Output 'Static checks passed for privacy, event scope, targeting, layout and coating options.'

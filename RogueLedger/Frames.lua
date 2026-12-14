@@ -1,0 +1,296 @@
+local _, addon = ...
+local panel
+local labels = {bare = "Uncoated", other = "Other effect", unknown = "Unavailable", empty = "No weapon"}
+local colors = {[0] = {0.91, 0.83, 0.65}, {1, 0.65, 0.12}, {1, 0.26, 0.20}}
+
+function addon.hideTooltip(self)
+    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+end
+
+local function handTip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetText(self.label)
+    GameTooltip:AddLine(self.hand.item and addon.itemName(self.hand.item) or labels[self.hand.state])
+    if self.hand.charges then GameTooltip:AddLine("Charges: " .. self.hand.charges) end
+    GameTooltip:AddLine("Use /rledger options to choose poisons and stones.")
+    GameTooltip:AddLine("Shift-drag this header to move the panel.")
+    GameTooltip:AddLine("Right-click to minimize to the minimap.")
+    GameTooltip:Show()
+end
+
+local function row(label, slot, offset)
+    local cell = CreateFrame("Frame", nil, panel)
+    cell.label, cell.slot = label, slot
+    -- Keep the action buttons' original 6-unit inset below a 20-unit header.
+    cell:SetSize(176, 42)
+    cell:SetPoint("TOPLEFT", 0, -offset - 14)
+    cell.buttons = {}
+    for i, family in ipairs(addon.families) do
+        cell.buttons[i] = addon.createPoisonButton(cell, family, i)
+    end
+    local handle = CreateFrame("Frame", nil, cell)
+    handle:SetSize(176, 19)
+    handle:SetPoint("TOPLEFT", 0, 14)
+    handle:EnableMouse(true)
+    handle.label = label
+    handle:SetScript("OnEnter", handTip)
+    handle:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" then addon.setMinimapMode(true) end
+    end)
+    handle:SetScript("OnLeave", addon.hideTooltip)
+    handle:SetScript("OnHide", addon.hideTooltip)
+    addon.drag(handle)
+    cell.handle = handle
+    local title = handle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("LEFT", 6, 0)
+    title:SetText(label)
+    cell.timer = handle:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    cell.timer:SetPoint("RIGHT", -6, 0)
+    return cell
+end
+
+local function position(button, x)
+    if button.offset == x then return end
+    button.offset = x
+    if x then
+        button:ClearAllPoints()
+        button:SetPoint("TOPLEFT", x, -6)
+    end
+    button:SetShown(x ~= false)
+end
+
+local function prepareRow(cell)
+    local weaponID, kind = addon.weaponID(cell.slot)
+    cell.weapon = weaponID
+    if addon.db.stones.enabled and not cell.stones and not InCombatLockdown() then
+        cell.stones = {}
+        for i, family in ipairs(addon.stones) do
+            local b = addon.createPoisonButton(cell, family, i)
+            b:SetShown(false)
+            cell.stones[family] = b
+        end
+    end
+    cell.choices = cell.stones and addon.stoneChoices(kind) or {}
+    return #cell.choices
+end
+
+local function render(cell, ranks, count, width, left)
+    local hand = addon.readHand(cell.slot)
+    cell.handle.hand = hand
+    local color = colors[addon.warning(hand)]
+    local seconds = hand.seconds
+    cell.timer:SetText(seconds and string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60) or "--:--")
+    cell.timer:SetTextColor(color[1], color[2], color[3])
+    local empty = count + #cell.choices == 0
+    if cell.width ~= width or cell.empty ~= empty then
+        cell.width, cell.empty = width, empty
+        cell:SetWidth(width)
+        cell.handle:SetWidth(width)
+        cell.handle:ClearAllPoints()
+        cell.handle:SetPoint("TOPLEFT", 0, empty and -4 or 14)
+    end
+    local x = left
+    for i, button in ipairs(cell.buttons) do
+        position(button, ranks[i] and x or false)
+        if ranks[i] then
+            addon.paintPoison(button, hand, cell.weapon, ranks[i])
+            x = x + 34
+        end
+    end
+    if cell.stones then
+        if count > 0 then x = x + 8 end
+        local selected = {}
+        for _, choice in ipairs(cell.choices) do
+            local button = cell.stones[choice.family]
+            selected[button] = true
+            position(button, x)
+            choice.icon = C_Item.GetItemIconByID(choice.id) or 134400
+            addon.paintPoison(button, hand, cell.weapon, choice)
+            x = x + 34
+        end
+        for _, button in pairs(cell.stones) do
+            if not selected[button] then position(button, false) end
+        end
+    end
+    if GameTooltip:IsOwned(cell.handle) then handTip(cell.handle) end
+end
+
+local function refresh()
+    if not panel or not panel.main or not addon.db.poisons.enabled then return end
+    local ranks, count = {}, 0
+    for i, family in ipairs(addon.families) do
+        if addon.db.poisons.visible[family.key] then
+            local id, stock, usable = addon.bestRank(family)
+            ranks[i] = {id = id, count = stock, usable = usable, icon = C_Item.GetItemIconByID(id) or 134400}
+            count = count + 1
+        end
+    end
+    local stones = math.max(prepareRow(panel.main), prepareRow(panel.off))
+    local gap = count > 0 and stones > 0 and 8 or 0
+    local span = (count + stones) * 34 + gap
+    local width = math.max(132, span + 6)
+    local left = (width - span + 4) / 2
+    render(panel.main, ranks, count, width, left)
+    render(panel.off, ranks, count, width, left)
+    if panel.width ~= width then
+        panel.width = width
+        panel:SetWidth(width)
+        addon.sectionWidth("poisons", width)
+    end
+    panel.elapsed = 0
+end
+
+local function enable()
+    if not panel.main then
+        panel.main = row("Main hand", INVSLOT_MAINHAND, 0)
+        panel.off = row("Off hand", INVSLOT_OFFHAND, 56)
+    end
+    panel:RegisterEvent("BAG_UPDATE_DELAYED")
+    panel:RegisterEvent("PLAYER_REGEN_DISABLED")
+    panel:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+    refresh()
+    panel:Show()
+end
+
+function addon.setPoisonDisplay(enabled)
+    if not panel and not enabled then return end
+    if not panel then
+        panel = CreateFrame("Frame", nil, addon.sharedPanel())
+        panel:SetSize(176, 112)
+        panel:SetPoint("LEFT")
+        panel:SetScript("OnShow", function(self)
+            if self.main then refresh() end
+        end)
+        panel:SetScript("OnUpdate", function(self, dt)
+            self.elapsed = self.elapsed + dt
+            if self.elapsed >= 1 then refresh() end
+        end)
+        panel:SetScript("OnEvent", function(_, event, slot)
+            if event == "PLAYER_REGEN_ENABLED" and not panel.main then enable()
+            elseif event ~= "PLAYER_EQUIPMENT_CHANGED" or slot == INVSLOT_MAINHAND or slot == INVSLOT_OFFHAND then
+                refresh()
+            end
+        end)
+    end
+    if not enabled then
+        panel:UnregisterEvent("PLAYER_REGEN_ENABLED")
+        panel:UnregisterEvent("PLAYER_REGEN_DISABLED")
+        panel:UnregisterEvent("BAG_UPDATE_DELAYED")
+        panel:UnregisterEvent("PLAYER_EQUIPMENT_CHANGED")
+        panel:Hide()
+        panel.width = nil
+        addon.sectionWidth("poisons", 0)
+        return
+    end
+    panel:RegisterEvent("PLAYER_REGEN_ENABLED")
+    if InCombatLockdown() and not panel.main then panel:Hide() return end
+    enable()
+end
+
+local options
+
+local function buildOptions()
+    local window = CreateFrame("Frame", nil, UIParent)
+    window:SetSize(324, 444)
+    window:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+    window:SetFrameStrata("DIALOG")
+    window:SetClampedToScreen(true)
+    window:EnableMouse(true)
+    window:SetMovable(true)
+    window:RegisterForDrag("LeftButton")
+    window:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    window:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    local bg = window:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.035, 0.035, 0.05, 0.98)
+    local title = window:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -14)
+    title:SetText("RogueLedger")
+    local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", -3, -3)
+    close:SetScript("OnClick", function() window:Hide() end)
+    local subtitle = window:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    subtitle:SetPoint("TOPLEFT", 16, -43)
+    subtitle:SetText("Visible poisons for both hands")
+
+    local checks = {}
+    local visible = addon.db.poisons.visible
+    local function sync()
+        for key, check in pairs(checks) do check:SetChecked(visible[key]) end
+    end
+    for i, family in ipairs(addon.families) do
+        local check = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+        check:SetSize(28, 28)
+        check:SetPoint("TOPLEFT", 14, -67 - (i-1)*36)
+        check:SetHitRectInsets(0, -246, 0, 0)
+        check.familyKey = family.key
+        checks[family.key] = check
+        local icon = check:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(24, 24)
+        icon:SetPoint("LEFT", check, "RIGHT", 6, 0)
+        icon:SetTexture(C_Item.GetItemIconByID(family[#family]) or 134400)
+        local label = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        label:SetPoint("LEFT", icon, "RIGHT", 10, 0)
+        label:SetText(family.key .. " Poison")
+        check:SetScript("OnClick", function(self)
+            visible[self.familyKey] = not not self:GetChecked()
+            refresh()
+        end)
+    end
+    local note = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    note:SetPoint("TOPLEFT", 16, -249)
+    note:SetText("Hidden poisons still show on the timers.")
+    local heading = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    heading:SetPoint("TOPLEFT", 16, -278)
+    heading:SetText("Weapon stones")
+    for i, item in ipairs({12404, 12643}) do
+        local art = window:CreateTexture(nil, "ARTWORK")
+        art:SetSize(20, 20)
+        art:SetPoint("TOPRIGHT", -16 - (2-i)*24, -274)
+        art:SetTexture(C_Item.GetItemIconByID(item) or 134400)
+    end
+    local settings = addon.db.stones
+    local function stoneToggle(key, text, y)
+        local box = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+        box:SetSize(28, 28)
+        box:SetPoint("TOPLEFT", 14, y)
+        box:SetHitRectInsets(0, -258, 0, 0)
+        box:SetChecked(settings[key])
+        local label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        label:SetPoint("LEFT", box, "RIGHT", 6, 0)
+        label:SetText(text)
+        box:SetScript("OnClick", function(self)
+            settings[key] = not not self:GetChecked()
+            refresh()
+        end)
+        return box
+    end
+    stoneToggle("enabled", "Show sharpening stones and weightstones", -297)
+    stoneToggle("strongest", "Only show the strongest usable stone", -329)
+    local hint = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    hint:SetPoint("TOPLEFT", 16, -366)
+    hint:SetText("Strongest prefers flat damage over critical chance.\nTurn it off to choose from all carried tiers.")
+    hint:SetJustifyH("LEFT")
+    local all = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+    all:SetSize(112, 25)
+    all:SetPoint("BOTTOMLEFT", 14, 14)
+    all:SetText("All poisons")
+    all:SetScript("OnClick", function()
+        for key in pairs(checks) do visible[key] = true end
+        sync()
+        refresh()
+    end)
+    local done = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+    done:SetSize(96, 25)
+    done:SetPoint("BOTTOMRIGHT", -14, 14)
+    done:SetText("Done")
+    done:SetScript("OnClick", function() window:Hide() end)
+    window:SetScript("OnShow", sync)
+    sync()
+    return window
+end
+
+function addon.toggleOptions()
+    if not options then options = buildOptions()
+    else options:SetShown(not options:IsShown()) end
+end

@@ -1,0 +1,142 @@
+local _, addon = ...
+
+local kinds = {[0]="sharp", [7]="sharp", [15]="sharp", [4]="blunt", [13]="blunt"}
+local function weaponKind(class, subclass, subtype)
+    if class ~= nil and class ~= 2 then return end
+    if subclass ~= nil then return kinds[subclass] end
+    if not subtype or subtype == "" or not C_Item.GetItemSubClassInfo then return end
+    for code, kind in pairs(kinds) do
+        if subtype == C_Item.GetItemSubClassInfo(2, code) then return kind end
+    end
+end
+
+local function weapon(slot)
+    if slot ~= INVSLOT_MAINHAND and slot ~= INVSLOT_OFFHAND then return nil end
+    local id = GetInventoryItemID("player", slot)
+    if not id then return nil end
+    local _, _, subtype, equip, _, class, subclass = C_Item.GetItemInfoInstant(id)
+    if equip == "INVTYPE_WEAPON" or
+        (slot == INVSLOT_MAINHAND and equip == "INVTYPE_WEAPONMAINHAND") or
+        (slot == INVSLOT_OFFHAND and equip == "INVTYPE_WEAPONOFFHAND") then
+        -- WoW item class 2, one-handed axe/sword/dagger or mace/fist.
+        local ok, kind = pcall(weaponKind, class, subclass, subtype)
+        if ok then return id, kind end
+        return id
+    end
+end
+
+function addon.weaponID(slot)
+    local ok, id, kind = pcall(weapon, slot)
+    if ok and (not issecretvalue or not issecretvalue(id)) then return id, kind end
+end
+
+local function known(hand)
+    return hand.state == "bare" or hand.state == "poison" or hand.state == "stone"
+end
+
+local function reason(button, hand, usable)
+    if InCombatLockdown() then return "Unavailable in combat" end
+    if not button.weapon then return "No eligible weapon" end
+    if not known(hand) then return "Unverified temporary effect" end
+    if button.count == 0 then return "Out of stock" end
+    if not usable then
+        return button.family.stone and "WoW did not confirm this stone is usable" or "No usable rank"
+    end
+end
+
+local function clear(button)
+    button:SetAttribute("type", nil)
+    button:SetAttribute("item", nil)
+end
+
+local function prepare(button)
+    -- This unprotected Blizzard action template runs only outside combat.
+    -- The weapon slot is fixed at creation. Never target a bag or cursor slot.
+    clear(button)
+    if button.blocked or not addon.db.poisons.enabled or InCombatLockdown()
+        or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then return end
+    if SpellIsTargeting and SpellIsTargeting() then return end
+    local hand = addon.readHand(button.slot)
+    local id, usable
+    if button.family.stone then
+        local _, kind = addon.weaponID(button.slot)
+        for _, choice in ipairs(addon.stoneChoices(kind)) do
+            if choice.family == button.family then
+                id, usable = choice.id, choice.usable
+                break
+            end
+        end
+    else
+        local item, _, canUse = addon.bestRank(button.family)
+        id, usable = item, canUse
+    end
+    if not usable or id ~= button.item or not button.weapon
+        or addon.weaponID(button.slot) ~= button.weapon
+        or hand.state ~= button.state or hand.item ~= button.coating
+        or not known(hand) then return end
+    button:SetAttribute("item", "item:" .. id)
+    button:SetAttribute("type", "item")
+end
+
+local function tooltip(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:SetText(addon.itemName(self.item))
+    if self.family.stone then
+        GameTooltip:AddLine(self.family.stone == "either" and "+2% critical chance" or
+            self.family.bonus .. " weapon damage")
+    end
+    GameTooltip:AddLine(self.label .. "  •  In bags at this rank: " .. self.count)
+    if self.blocked then
+        GameTooltip:AddLine(self.blocked, 1, 0.55, 0.35)
+    else
+        if self.coating then GameTooltip:AddLine("Replaces " .. addon.itemName(self.coating)) end
+        GameTooltip:AddLine("Click to apply to " .. self.label, 0.45, 1, 0.55)
+    end
+    GameTooltip:Show()
+end
+
+function addon.createPoisonButton(parent, family, i)
+    local b = CreateFrame("Button", nil, parent, "InsecureActionButtonTemplate")
+    b.slot, b.label, b.family = parent.slot, parent.label, family
+    b:SetSize(30, 30)
+    b:SetPoint("TOPLEFT", 5 + (i-1)*34, -6)
+    b:RegisterForClicks("LeftButtonUp")
+    b:SetAttribute("useOnKeyDown", false)
+    b:SetAttribute("target-slot", b.slot)
+    b:SetScript("PreClick", prepare)
+    b:SetScript("PostClick", clear)
+    b:SetScript("OnEnter", tooltip)
+    b:SetScript("OnLeave", addon.hideTooltip)
+    b:SetScript("OnHide", addon.hideTooltip)
+    b.edge = b:CreateTexture(nil, "BACKGROUND")
+    b.edge:SetSize(32, 32)
+    b.edge:SetPoint("CENTER")
+    b.edge:SetColorTexture(0.35, 0.96, 0.53, 1)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints()
+    b.countText = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    b.countText:SetPoint("BOTTOMRIGHT", -1, 1)
+    if family.stone then
+        local bonus = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        bonus:SetPoint("TOPLEFT", 1, -1)
+        bonus:SetText(family.bonus)
+    end
+    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+    return b
+end
+
+function addon.paintPoison(button, hand, weaponID, rank)
+    button.item, button.count = rank.id, rank.count
+    button.weapon, button.coating, button.state = weaponID, hand.item, hand.state
+    button.blocked = reason(button, hand, rank.usable)
+    button.icon:SetTexture(rank.icon)
+    button.icon:SetDesaturated(button.blocked ~= nil)
+    button.icon:SetAlpha(button.blocked and 0.45 or 1)
+    button.countText:SetText(rank.count)
+    local active = false
+    for _, item in ipairs(button.family) do
+        if item == hand.item then active = true break end
+    end
+    button.edge:SetShown(active)
+    if GameTooltip:IsOwned(button) then tooltip(button) end
+end

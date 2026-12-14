@@ -1,0 +1,325 @@
+local _, addon = ...
+local frame, strip, tracker, parse, victim, castMouse
+local last, skipped = nil, 0
+local spell = 921
+local ready = false
+local status = "disabled"
+local preexistingUntil = 0
+local reviewButton, reviewAmount, credit
+
+local function dismissReview()
+    reviewAmount = nil
+    if reviewButton then reviewButton:Hide() end
+end
+
+local function coins(n)
+    if C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString then
+        local ok, value = pcall(C_CurrencyInfo.GetCoinTextureString, n, 14)
+        if ok and value and value ~= "" then return value end
+    end
+    return string.format("%dg %ds %dc", math.floor(n / 10000), math.floor(n / 100) % 100, n % 100)
+end
+
+local function draw()
+    local db = addon.db.ledger
+    strip:SetShown(db.visible and db.enabled)
+    strip.text:SetText((ready and "" or "Paused  ") .. coins(db.lifetimeCopper))
+    local width = math.max(100, strip.text:GetStringWidth() + 20)
+    strip:SetWidth(width)
+    addon.sectionWidth("money", db.visible and db.enabled and width or 0)
+end
+
+local function createStrip()
+    strip = CreateFrame("Frame", nil, addon.sharedPanel())
+    strip:SetSize(100, 112)
+    strip:SetPoint("RIGHT")
+    strip:EnableMouse(true)
+    addon.drag(strip)
+    local heading = strip:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    heading:SetPoint("TOP", 0, -12)
+    heading:SetText("Pick Pocket")
+    local icon = strip:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(32, 32)
+    icon:SetPoint("CENTER", 0, 4)
+    icon:SetTexture(C_Spell and C_Spell.GetSpellTexture(spell) or 134400)
+    strip.text = strip:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    strip.text:SetPoint("TOP", icon, "BOTTOM", 0, -9)
+    strip:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Pick Pocket • Lifetime")
+        GameTooltip:AddLine(coins(addon.db.ledger.lifetimeCopper))
+        if last then GameTooltip:AddLine("Last pickup: " .. coins(last)) end
+        GameTooltip:AddLine("Unconfirmed attempts since reload: " .. skipped)
+        GameTooltip:AddLine("Shift-drag to move the panel")
+        GameTooltip:Show()
+    end)
+    local function leave(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end
+    strip:SetScript("OnLeave", leave)
+    strip:SetScript("OnHide", leave)
+    reviewButton = CreateFrame("Button", nil, strip)
+    reviewButton:SetPoint("TOPRIGHT", strip, "BOTTOMRIGHT", 0, -3)
+    reviewButton:SetSize(265, 26)
+    reviewButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    local backdrop = reviewButton:CreateTexture(nil, "BACKGROUND")
+    backdrop:SetAllPoints()
+    backdrop:SetColorTexture(0.08, 0.06, 0.02, 0.95)
+    reviewButton.text = reviewButton:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    reviewButton.text:SetPoint("CENTER")
+    reviewButton:SetScript("OnClick", function(_, button)
+        local amount = reviewAmount
+        dismissReview()
+        if amount and button == "LeftButton" then credit(amount) end
+    end)
+    dismissReview()
+end
+
+-- Check the target's type before querying a GUID. Only a temporary NPC
+-- reference is retained for the duration of a Pick Pocket attempt.
+local function liveNPC(unit)
+    if not UnitExists(unit) or UnitIsPlayer(unit) or UnitPlayerControlled(unit)
+        or UnitIsDeadOrGhost(unit) then return nil end
+    local id = UnitGUID(unit)
+    if id and id:match("^Creature%-") then return id end
+end
+
+-- The macro may have selected a new target by the time loot opens.
+-- Resolve only the coin source and never cache a reusable nameplate token.
+local function livePlate(source)
+    if not UnitTokenFromGUID then return false end
+    local token = UnitTokenFromGUID(source)
+    if not token or not token:match("^nameplate%d+$") then return false end
+    return liveNPC(token) == source
+end
+
+local function matchWindow(now)
+    local slot, amount
+    for i = 1, GetNumLootItems() do
+        if GetLootSlotType(i) == Enum.LootSlotType.Money then
+            local source, _, extra = GetLootSourceInfo(i)
+            if not source and not slot and not extra then
+                addon.stage("missing")
+                return
+            end
+            if slot or extra or not source or not source:match("^Creature%-") then
+                addon.stage("different")
+                return tracker:cancel()
+            end
+            local target = liveNPC("target")
+            local mouse = source ~= target and liveNPC("mouseover") or nil
+            if victim and source ~= victim and source ~= castMouse then
+                addon.stage("changed")
+                return tracker:cancel()
+            end
+            if source ~= target and source ~= mouse then
+                local ok, alive = pcall(livePlate, source)
+                if not ok or not alive then
+                    addon.stage("unresolved")
+                    return
+                end
+                addon.stage("plate")
+            end
+            victim = source
+            castMouse = nil
+            local _, label = GetLootSlotInfo(i)
+            slot, amount = i, parse(label, false)
+        end
+    end
+    -- LOOT_READY can be repeated or contain an incomplete snapshot.
+    if not slot then addon.stage("empty") return end
+    if not amount then addon.stage("label") end
+    tracker:match(now, slot, amount)
+    if tracker:waiting(now) then
+        addon.stage("matched")
+    end
+end
+
+local function stopAttempt()
+    victim, castMouse = nil, nil
+    frame:UnregisterEvent("CHAT_MSG_MONEY")
+    frame:UnregisterEvent("LOOT_READY")
+    frame:UnregisterEvent("LOOT_OPENED")
+    frame:UnregisterEvent("LOOT_SLOT_CLEARED")
+    frame:UnregisterEvent("LOOT_CLOSED")
+    frame:UnregisterEvent("PLAYER_LEAVING_WORLD")
+    frame:SetScript("OnUpdate", nil)
+end
+
+local function inspectAvailable(now)
+    if tracker:needsWindow() and GetNumLootItems() > 0 then
+        addon.stage("snapshot")
+        matchWindow(now)
+    end
+    if not tracker:waiting(now) then stopAttempt() end
+end
+
+local function offerReview(now, replacing)
+    local amount = tracker:review(now, replacing)
+    if not amount then return false end
+    stopAttempt()
+    addon.stage("review")
+    if addon.db.ledger.visible then
+        reviewAmount = amount
+        reviewButton.text:SetText("Pick Pocket? Add " .. coins(amount) .. "   •   Right-click to skip")
+        reviewButton:SetWidth(reviewButton.text:GetStringWidth() + 24)
+        reviewButton:Show()
+    end
+    return true
+end
+
+local function onEvent(event, first, spellID)
+    local now = GetTime()
+    if event == "UNIT_SPELLCAST_SENT" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if first ~= "player" or spellID ~= spell then return end
+        local sent = event == "UNIT_SPELLCAST_SENT"
+        addon.stage(sent and "sent" or "cast")
+        if sent then
+            preexistingUntil = GetNumLootItems() > 0 and now + 2 or 0
+            -- A new keypress cannot own an older open loot window.
+            if now < preexistingUntil and tracker:waiting(now) then
+                addon.stage("retained")
+                inspectAvailable(now)
+                return
+            end
+            offerReview(now, true)
+        elseif now < preexistingUntil and GetNumLootItems() > 0 then
+            addon.stage("existing")
+            return
+        end
+        if not sent and tracker:confirm(now) then
+            inspectAvailable(now)
+            return
+        end
+        local mouse = liveNPC("mouseover")
+        local target = liveNPC("target") or mouse
+        -- Forever can report success repeatedly, including after loot becomes
+        -- readable. Keep any earlier receipt and slot evidence for this NPC.
+        if not sent and tracker:waiting(now) and
+            (victim == target or not target or not tracker:needsWindow()) then
+            inspectAvailable(now)
+            return
+        end
+        tracker:cancel()
+        stopAttempt()
+        victim = target
+        if sent and now < preexistingUntil then
+            addon.stage("existing")
+            skipped = skipped + 1
+            victim = nil
+            return
+        end
+        if mouse ~= target then castMouse = mouse end
+        if not victim then addon.stage("blocked") end
+        tracker:cast(now, sent)
+        frame:RegisterEvent("CHAT_MSG_MONEY")
+        frame:RegisterEvent("LOOT_READY")
+        frame:RegisterEvent("LOOT_OPENED")
+        frame:RegisterEvent("LOOT_SLOT_CLEARED")
+        frame:RegisterEvent("LOOT_CLOSED")
+        frame:RegisterEvent("PLAYER_LEAVING_WORLD")
+        local nextCheck = now
+        frame:SetScript("OnUpdate", function()
+            local tick = GetTime()
+            if offerReview(tick) then return end
+            if not tracker:waiting(tick) then stopAttempt() return end
+            if tracker:needsWindow() and tick >= nextCheck then
+                nextCheck = tick + 0.1
+                if not pcall(inspectAvailable, tick) then
+                    addon.stage("restricted")
+                    tracker:cancel()
+                    stopAttempt()
+                end
+            end
+        end)
+        if not sent then inspectAvailable(now) end
+    elseif not tracker:waiting(now) then
+        stopAttempt()
+    elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
+        addon.stage(event == "LOOT_READY" and "ready" or "opened")
+        matchWindow(now)
+    elseif event == "LOOT_SLOT_CLEARED" then
+        if not tracker:clear(now, first) then addon.stage("otherSlot")
+        else addon.stage("cleared") end
+    elseif event == "CHAT_MSG_MONEY" then
+        local amount = parse(first, true)
+        addon.stage(amount and "receipt" or "unknown")
+        tracker:receipt(now, amount)
+    elseif event == "LOOT_CLOSED" then
+        addon.stage("closed")
+        tracker:close(now)
+    else
+        tracker:cancel()
+    end
+    if not tracker:waiting(now) then stopAttempt() end
+end
+
+credit = function(amount, fromSlot)
+    local db = addon.db.ledger
+    if not ready or not db.enabled or amount > 9007199254740991 - db.lifetimeCopper then return end
+    db.lifetimeCopper = db.lifetimeCopper + amount
+    addon.stage(fromSlot and "slotCredit" or "credited")
+    last = amount
+    draw()
+end
+
+function addon.setLedger(enabled)
+    dismissReview()
+    preexistingUntil = 0
+    if not frame then
+        frame = CreateFrame("Frame")
+        createStrip()
+        parse = addon.coinParser(GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT, YOU_LOOT_MONEY)
+        tracker = addon.newLedger(credit, function()
+            addon.stage("skipped")
+            skipped = skipped + 1
+        end)
+        frame:SetScript("OnEvent", function(_, event, first, _, third, fourth)
+            local spellID
+            if event == "UNIT_SPELLCAST_SENT" then
+                spellID = fourth
+            elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+                spellID = third
+            end
+            if issecretvalue and issecretvalue(spellID) then return end
+            if not pcall(onEvent, event, first, spellID) then
+                addon.stage("restricted")
+                tracker:cancel()
+                stopAttempt()
+            end
+        end)
+    end
+    tracker:cancel()
+    stopAttempt()
+    frame:UnregisterEvent("UNIT_SPELLCAST_SUCCEEDED")
+    frame:UnregisterEvent("UNIT_SPELLCAST_SENT")
+    local ok, passed = pcall(addon.ledgerCheck)
+    local localOK, localAmount = pcall(function()
+        return parse(string.format(YOU_LOOT_MONEY, string.format(COPPER_AMOUNT, 7)), true)
+    end)
+    local supported = type(GetLootSourceInfo) == "function" and type(GetLootSlotType) == "function"
+        and type(GetLootSlotInfo) == "function" and type(UnitPlayerControlled) == "function"
+        and Enum and Enum.LootSlotType and Enum.LootSlotType.Money ~= nil
+    if not enabled then status = "disabled"
+    elseif not ok or not passed then status = "paused (ledger self-test failed)"
+    elseif not localOK or localAmount ~= 7 then status = "paused (coin format unsupported)"
+    elseif not supported then status = "paused (loot or NPC API missing)"
+    else status = "listening" end
+    ready = status == "listening"
+    if ready then
+        frame:RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")
+        frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    end
+    draw()
+end
+
+function addon.toggleMoney()
+    dismissReview()
+    local db = addon.db.ledger
+    db.visible = not db.visible
+    draw()
+end
+
+function addon.moneyStatus()
+    return status
+end
