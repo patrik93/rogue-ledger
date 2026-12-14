@@ -53,6 +53,53 @@ local function number(value)
     end
 end
 
+local function coating(id, ms, charges)
+    local hand = {item = items[id] or stoneEffects[id]}
+    hand.state = items[id] and "poison" or (stoneEffects[id] and "stone" or "other")
+    if ms then hand.seconds = math.ceil(ms / 1000) end
+    if hand.state == "poison" and charges and charges > 0 then hand.charges = charges end
+    return hand
+end
+
+-- This API takes a WeaponSlot enum, not an inventory slot number.
+local function weaponEffect(slot)
+    local slots = Enum and Enum.WeaponSlot
+    local types = Enum and Enum.ItemEnchantType
+    if not slots or not types or not C_Item or not C_Item.GetWeaponEnchantInfo then return end
+    local index
+    if slot == INVSLOT_MAINHAND then index = slots.MainHand
+    elseif slot == INVSLOT_OFFHAND then index = slots.OffHand end
+    if index == nil then return end
+    local entries = C_Item.GetWeaponEnchantInfo(index)
+    if not readable(entries) or type(entries) ~= "table" then return end
+    local found
+    for _, entry in ipairs(entries) do
+        if not readable(entry) or not readable(entry.hasEnchant) then return nil, "restricted" end
+        if entry.hasEnchant then
+            local kind = number(entry.enchantType)
+            if not kind then return nil, "restricted" end
+            if kind == types.Temporary or kind == types.Imbue then
+                local id, ms = number(entry.enchantID), number(entry.timeLeft)
+                if not id or not ms then return nil, "restricted" end
+                if ms > 0 then
+                    local known = items[id] or stoneEffects[id]
+                    if not found or (known and not found.item) then
+                        found = coating(id, ms, number(entry.charges))
+                        found.enchant = id
+                    end
+                end
+            end
+        end
+    end
+    return found, found and "active" or "none"
+end
+
+function addon.weaponEffect(slot)
+    local ok, hand, status = pcall(weaponEffect, slot)
+    if ok then return hand, status or "unavailable" end
+    return nil, "restricted"
+end
+
 local function readSlot(slot)
     if not slot then return { state = "unknown" } end
     local equipped = GetInventoryItemID("player", slot)
@@ -60,26 +107,22 @@ local function readSlot(slot)
     if not equipped then return { state = "empty" } end
     local hand = { state = "unknown" }
     local query = C_PaperDollInfo and C_PaperDollInfo.GetTemporaryEnchantmentInfo
-    if not query then return hand end
+    if not query then return addon.weaponEffect(slot) or hand end
     local info = query(slot)
     if not readable(info) then return hand end
     if not info then
-        hand.state = "bare"
+        local fallback, status = addon.weaponEffect(slot)
+        if fallback then return fallback end
+        if status ~= "restricted" then hand.state = "bare" end
         return hand
     end
     local id = number(info.enchantID)
     if not id then return hand end
-    hand.item = items[id] or stoneEffects[id]
-    hand.state = items[id] and "poison" or (stoneEffects[id] and "stone" or "other")
+    local ms
     if readable(info.hasExpirationTime) and info.hasExpirationTime then
-        local ms = number(info.remainingTimeMs)
-        if ms then hand.seconds = math.ceil(ms / 1000) end
+        ms = number(info.remainingTimeMs)
     end
-    if hand.state == "poison" then
-        local charges = number(info.chargesRemaining)
-        if charges and charges > 0 then hand.charges = charges end
-    end
-    return hand
+    return coating(id, ms, number(info.chargesRemaining))
 end
 
 function addon.readHand(slot)

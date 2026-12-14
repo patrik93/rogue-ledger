@@ -2,13 +2,23 @@ $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '..\RogueLedger'
 $manifest = Get-Content -LiteralPath (Join-Path $root 'RogueLedger.toc')
 $files = $manifest | Where-Object { $_ -match '\.lua$' }
-if (($files -join ',') -ne 'Database.lua,Diagnostics.lua,Poisons.lua,Layout.lua,Actions.lua,Frames.lua,Receipts.lua,Ledger.lua,Money.lua,Core.lua') { throw 'Review manifest changes' }
+if (($files -join ',') -ne 'Database.lua,Diagnostics.lua,Poisons.lua,Layout.lua,Actions.lua,Reminders.lua,Frames.lua,Receipts.lua,Ledger.lua,Money.lua,Core.lua') { throw 'Review manifest changes' }
+$alerts = Get-Content -LiteralPath (Join-Path $root 'Reminders.lua') -Raw
+if ($alerts -match 'RegisterEvent|print\(|RogueLedgerDB|addon\.stage|GetContainer|UnitGUID|PlaySound|addon\.db\.\w+\s*=' -or
+    -not $alerts.Contains('UnitIsDeadOrGhost("player")') -or
+    -not $alerts.Contains('addon.remindersAllowed(slot, weapon)')) { throw 'Review reminder privacy' }
 if ((($manifest -match '^## SavedVariables') -join '') -ne '## SavedVariablesPerCharacter: RogueLedgerDB') { throw 'Review storage' }
 $source = ($files | ForEach-Object { Get-Content -LiteralPath (Join-Path $root $_) -Raw }) -join "`n"
 if ($source -match 'GetMoney|UnitName|GetAccount|SendChat|SendAddon|C_ChatInfo|CHAT_MSG_(?!MONEY")|RegisterAllEvents|loadstring|\bio\.|\bos\.|GetBattleNet|C_FriendList|C_Mail|C_AuctionHouse') {
     throw 'Unexpected API'
 }
 $money = Get-Content -LiteralPath (Join-Path $root 'Money.lua') -Raw
+if ([regex]::Matches($source, 'pcall\(IsStealthed\)').Count -ne 1 -or
+    -not $money.Contains('tracker:cast(now, sent, sent and stealthAtSend())') -or
+    $money -match 'IsStealthed\(' -or
+    (Get-Content -LiteralPath (Join-Path $root 'Database.lua') -Raw) -match 'stealth|receipt|castTime') {
+    throw 'Review stealth sampling and retention'
+}
 if ([regex]::Matches($source, 'UnitGUID').Count -ne 1 -or
     $money -notmatch '(?s)UnitIsPlayer\(unit\).*?UnitPlayerControlled\(unit\).*?then return nil end\s+local id = UnitGUID\(unit\)' -or
     ($money -replace 'function liveNPC\(unit\)|liveNPC\("(target|mouseover)"\)|liveNPC\(token\) == source', '') -match 'liveNPC\(' -or

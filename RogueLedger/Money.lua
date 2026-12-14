@@ -94,45 +94,60 @@ local function livePlate(source)
 end
 
 local function matchWindow(now)
-    local slot, amount
+    local slot
     for i = 1, GetNumLootItems() do
         if GetLootSlotType(i) == Enum.LootSlotType.Money then
-            local source, _, extra = GetLootSourceInfo(i)
-            if not source and not slot and not extra then
-                addon.stage("missing")
-                return
-            end
-            if slot or extra or not source or not source:match("^Creature%-") then
+            if slot then
                 addon.stage("different")
                 return tracker:cancel()
             end
-            local target = liveNPC("target")
-            local mouse = source ~= target and liveNPC("mouseover") or nil
-            if victim and source ~= victim and source ~= castMouse then
-                addon.stage("changed")
-                return tracker:cancel()
-            end
-            if source ~= target and source ~= mouse then
-                local ok, alive = pcall(livePlate, source)
-                if not ok or not alive then
-                    addon.stage("unresolved")
-                    return
-                end
-                addon.stage("plate")
-            end
-            victim = source
-            castMouse = nil
-            local _, label = GetLootSlotInfo(i)
-            slot, amount = i, parse(label, false)
+            slot = i
         end
     end
     -- LOOT_READY can be repeated or contain an incomplete snapshot.
     if not slot then addon.stage("empty") return end
+    local source, _, extra = GetLootSourceInfo(slot)
+    if not source and not extra then
+        local _, label = GetLootSlotInfo(slot)
+        tracker:observeAmount(parse(label, false))
+        addon.stage("missing")
+        return
+    end
+    if extra or not source or not source:match("^Creature%-") then
+        addon.stage("different")
+        return tracker:cancel()
+    end
+    local target = liveNPC("target")
+    local mouse = source ~= target and liveNPC("mouseover") or nil
+    if victim and source ~= victim and source ~= castMouse then
+        addon.stage("changed")
+        return tracker:cancel()
+    end
+    if source ~= target and source ~= mouse then
+        local ok, alive = pcall(livePlate, source)
+        if not ok or not alive then
+            tracker:requireSource()
+            addon.stage("unresolved")
+            return
+        end
+        addon.stage("plate")
+    end
+    victim = source
+    castMouse = nil
+    local _, label = GetLootSlotInfo(slot)
+    local amount = parse(label, false)
     if not amount then addon.stage("label") end
     tracker:match(now, slot, amount)
     if tracker:waiting(now) then
         addon.stage("matched")
     end
+end
+
+local function stealthAtSend()
+    if not IsStealthed then return false end
+    local ok, value = pcall(IsStealthed)
+    if not ok or (issecretvalue and issecretvalue(value)) then return false end
+    return value == true or value == 1
 end
 
 local function stopAttempt()
@@ -211,7 +226,7 @@ local function onEvent(event, first, spellID)
         end
         if mouse ~= target then castMouse = mouse end
         if not victim then addon.stage("blocked") end
-        tracker:cast(now, sent)
+        tracker:cast(now, sent, sent and stealthAtSend())
         frame:RegisterEvent("CHAT_MSG_MONEY")
         frame:RegisterEvent("LOOT_READY")
         frame:RegisterEvent("LOOT_OPENED")
@@ -237,13 +252,18 @@ local function onEvent(event, first, spellID)
         stopAttempt()
     elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
         addon.stage(event == "LOOT_READY" and "ready" or "opened")
-        matchWindow(now)
+        if tracker:closedWithoutSlot() then tracker:cancel()
+        else matchWindow(now) end
     elseif event == "LOOT_SLOT_CLEARED" then
         if not tracker:clear(now, first) then addon.stage("otherSlot")
         else addon.stage("cleared") end
     elseif event == "CHAT_MSG_MONEY" then
         local amount = parse(first, true)
         addon.stage(amount and "receipt" or "unknown")
+        if amount and (tracker:needsWindow() or tracker:closedWithoutSlot()) and GetNumLootItems() > 0 then
+            if tracker:closedWithoutSlot() then tracker:cancel()
+            else matchWindow(now) end
+        end
         tracker:receipt(now, amount)
     elseif event == "LOOT_CLOSED" then
         addon.stage("closed")
@@ -254,11 +274,11 @@ local function onEvent(event, first, spellID)
     if not tracker:waiting(now) then stopAttempt() end
 end
 
-credit = function(amount, fromSlot)
+credit = function(amount, fromSlot, fromStealth)
     local db = addon.db.ledger
     if not ready or not db.enabled or amount > 9007199254740991 - db.lifetimeCopper then return end
     db.lifetimeCopper = db.lifetimeCopper + amount
-    addon.stage(fromSlot and "slotCredit" or "credited")
+    addon.stage(fromStealth and "stealthCredit" or (fromSlot and "slotCredit" or "credited"))
     last = amount
     draw()
 end

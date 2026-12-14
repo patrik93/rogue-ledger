@@ -240,4 +240,56 @@ pocket()
 event("LOOT_SLOT_CLEARED", 1)
 event("LOOT_CLOSED")
 assert(ledger.lifetimeCopper == 539)
+-- Stealth belongs to the send event. Attacking before success or payment is OK.
+local stealth, reads = true, 0
+function IsStealthed() reads = reads + 1 return stealth end
+local sent = "UNIT_SPELLCAST_SENT"
+dead, open = false, false
+event(sent, "player", nil, nil, 921)
+stealth = false
+now = now + 1
+event(success, "player", nil, 921)
+event("LOOT_CLOSED")
+now = now + 1.5
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+assert(reads == 1 and ledger.lifetimeCopper == 548 and not review.shown)
+-- Gaining stealth after sending cannot qualify. Nor can an unavailable read.
+for i=1,3 do
+    stealth = i == 2
+    if i == 3 then IsStealthed = function() error("synthetic restriction") end end
+    event(sent, "player", nil, nil, 921)
+    stealth = true
+    event(success, "player", nil, 921)
+    if i == 2 then now = now + 1.51 end
+    event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+    now = now + 0.4
+    scripts.OnUpdate()
+    assert(review.shown and ledger.lifetimeCopper == 548)
+    review.scripts.OnClick(review, "RightButton")
+end
+function IsStealthed() return true end
+-- No success, no automatic credit.
+event(sent, "player", nil, nil, 921)
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+now = now + 3
+scripts.OnUpdate()
+assert(ledger.lifetimeCopper == 548 and not review.shown)
+-- Receipt can arrive before LOOT_READY. Inspect the snapshot for conflicts.
+for _, conflict in ipairs({"other", "multiple", "amount"}) do
+    open = false
+    event(sent, "player", nil, nil, 921)
+    event(success, "player", nil, 921)
+    open = true
+    source = conflict == "other" and "Creature-2" or nil
+    GetNumLootItems = function() return open and (conflict == "multiple" and 2 or 1) or 0 end
+    event("CHAT_MSG_MONEY", "You loot 10 Copper.")
+    assert(ledger.lifetimeCopper == 548 and not subscriptions.CHAT_MSG_MONEY)
+end
+source = "Creature-1"
+pocket()
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+assert(ledger.lifetimeCopper == 548)
+event("LOOT_SLOT_CLEARED", 1)
+assert(ledger.lifetimeCopper == 557)
 print("Ledger synthetic event tests passed")

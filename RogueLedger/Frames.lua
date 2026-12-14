@@ -12,6 +12,8 @@ local function handTip(self)
     GameTooltip:SetText(self.label)
     GameTooltip:AddLine(self.hand.item and addon.itemName(self.hand.item) or labels[self.hand.state])
     if self.hand.charges then GameTooltip:AddLine("Charges: " .. self.hand.charges) end
+    if self.muted then GameTooltip:AddLine("Alerts muted - " .. self.muted, 1, 0.75, 0.35) end
+    if self.hand.state == "other" then GameTooltip:AddLine("Unrecognized effect. No expiration alert.") end
     GameTooltip:AddLine("Use /rledger options to choose poisons and stones.")
     GameTooltip:AddLine("Shift-drag this header to move the panel.")
     GameTooltip:AddLine("Right-click to minimize to the minimap.")
@@ -41,6 +43,8 @@ local function row(label, slot, offset)
     handle:SetScript("OnHide", addon.hideTooltip)
     addon.drag(handle)
     cell.handle = handle
+    cell.highlight = handle:CreateTexture(nil, "BACKGROUND")
+    cell.highlight:SetAllPoints()
     local title = handle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     title:SetPoint("LEFT", 6, 0)
     title:SetText(label)
@@ -77,9 +81,15 @@ end
 local function render(cell, ranks, count, width, left)
     local hand = addon.readHand(cell.slot)
     cell.handle.hand = hand
-    local color = colors[addon.warning(hand)]
+    local level, alert, muted, status = addon.reminderDisplay(cell.slot, cell.weapon, hand)
+    cell.handle.muted = muted
+    if alert == 2 then cell.highlight:SetColorTexture(0.7, 0.025, 0.01, 0.55)
+    elseif alert == 1 then cell.highlight:SetColorTexture(0.65, 0.32, 0.01, 0.38) end
+    cell.highlight:SetShown(alert > 0)
+    local color = colors[level]
     local seconds = hand.seconds
-    cell.timer:SetText(seconds and string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60) or "--:--")
+    local timer = seconds and string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60) or "--:--"
+    cell.timer:SetText(status or (alert == 2 and "! " .. timer or timer))
     cell.timer:SetTextColor(color[1], color[2], color[3])
     local empty = count + #cell.choices == 0
     if cell.width ~= width or cell.empty ~= empty then
@@ -153,6 +163,7 @@ local function enable()
 end
 
 function addon.setPoisonDisplay(enabled)
+    addon.setReminders(enabled)
     if not panel and not enabled then return end
     if not panel then
         panel = CreateFrame("Frame", nil, addon.sharedPanel())
@@ -166,6 +177,9 @@ function addon.setPoisonDisplay(enabled)
             if self.elapsed >= 1 then refresh() end
         end)
         panel:SetScript("OnEvent", function(_, event, slot)
+            if event == "PLAYER_EQUIPMENT_CHANGED" and (slot == INVSLOT_MAINHAND or slot == INVSLOT_OFFHAND) then
+                addon.resetReminder(slot)
+            end
             if event == "PLAYER_REGEN_ENABLED" and not panel.main then enable()
             elseif event ~= "PLAYER_EQUIPMENT_CHANGED" or slot == INVSLOT_MAINHAND or slot == INVSLOT_OFFHAND then
                 refresh()
@@ -191,7 +205,7 @@ local options
 
 local function buildOptions()
     local window = CreateFrame("Frame", nil, UIParent)
-    window:SetSize(324, 444)
+    window:SetSize(324, 642)
     window:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
@@ -249,28 +263,43 @@ local function buildOptions()
         art:SetPoint("TOPRIGHT", -16 - (2-i)*24, -274)
         art:SetTexture(C_Item.GetItemIconByID(item) or 134400)
     end
-    local settings = addon.db.stones
-    local function stoneToggle(key, text, y)
+    local function toggle(settings, key, text, y, x, width)
         local box = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
         box:SetSize(28, 28)
-        box:SetPoint("TOPLEFT", 14, y)
-        box:SetHitRectInsets(0, -258, 0, 0)
+        box:SetPoint("TOPLEFT", x or 14, y)
+        box:SetHitRectInsets(0, -(width or 258), 0, 0)
         box:SetChecked(settings[key])
         local label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         label:SetPoint("LEFT", box, "RIGHT", 6, 0)
         label:SetText(text)
         box:SetScript("OnClick", function(self)
             settings[key] = not not self:GetChecked()
+            if settings == addon.db.reminders then addon.setReminders(addon.db.poisons.enabled) end
             refresh()
         end)
         return box
     end
-    stoneToggle("enabled", "Show sharpening stones and weightstones", -297)
-    stoneToggle("strongest", "Only show the strongest usable stone", -329)
+    toggle(addon.db.stones, "enabled", "Show sharpening stones and weightstones", -297)
+    toggle(addon.db.stones, "strongest", "Only show the strongest usable stone", -329)
     local hint = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     hint:SetPoint("TOPLEFT", 16, -366)
     hint:SetText("Strongest prefers flat damage over critical chance.\nTurn it off to choose from all carried tiers.")
     hint:SetJustifyH("LEFT")
+    local reminders = addon.db.reminders
+    local headingAlerts = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    headingAlerts:SetPoint("TOPLEFT", 16, -404)
+    headingAlerts:SetText("Coating reminders")
+    toggle(reminders, "enabled", "Visual warnings and expiration alerts", -422)
+    toggle(reminders, "main", "Main hand", -450, 14, 116)
+    toggle(reminders, "off", "Off hand", -450, 166, 116)
+    local mute = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    mute:SetPoint("TOPLEFT", 16, -484)
+    mute:SetText("Mute alerts while (timer colors stay visible)")
+    toggle(reminders, "dead", "Dead or ghost", -500, 14, 116)
+    toggle(reminders, "mounted", "Mounted", -500, 166, 116)
+    toggle(reminders, "resting", "Resting", -528, 14, 116)
+    toggle(reminders, "combat", "In combat", -528, 166, 116)
+    toggle(reminders, "missing", "Highlight missing or expired coatings", -556)
     local all = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
     all:SetSize(112, 25)
     all:SetPoint("BOTTOMLEFT", 14, 14)

@@ -76,4 +76,23 @@ off = addon.readHand(17)
 assert(off.state == "empty" and not off.item and not off.seconds)
 C_PaperDollInfo.GetTemporaryEnchantmentInfo = function() error("synthetic restriction") end
 assert(addon.readHand(16).state == "unknown")
+INVSLOT_MAINHAND, INVSLOT_OFFHAND = 16, 17
+Enum = {WeaponSlot={MainHand=0, OffHand=1}, ItemEnchantType={Temporary=2, Imbue=3}}
+local entries = {
+    [0]={{hasEnchant=true, enchantType=1, enchantID=999, timeLeft=100000},
+         {hasEnchant=true, enchantType=3, enchantID=323, timeLeft=59001, charges=8}},
+    [1]={{hasEnchant=true, enchantType=2, enchantID=1643, timeLeft=59999}},
+}
+C_Item.GetWeaponEnchantInfo = function(index) return entries[index] end
+icons[17] = 200
+C_PaperDollInfo.GetTemporaryEnchantmentInfo = function() return nil end
+main, off = addon.readHand(16), addon.readHand(17)
+assert(main.state == "poison" and main.seconds == 60 and main.charges == 8)
+assert(off.state == "stone" and off.item == 12404 and addon.warning(off) == 2)
+entries[0][2].timeLeft = 0
+assert(addon.readHand(16).state == "bare")
+entries[1][1].timeLeft = secret
+assert(addon.readHand(17).state == "unknown")
+C_Item.GetWeaponEnchantInfo = nil
+assert(addon.readHand(17).state == "bare")
 print("Poison monitor tests passed")

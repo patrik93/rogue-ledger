@@ -10,9 +10,10 @@ function addon.newLedger(credit, skip)
             skip()
         end
     end
-    function tracker:cast(now, provisional)
+    function tracker:cast(now, provisional, stealthed)
         self:cancel()
-        pending = { deadline = now + 2, confirmed = not provisional }
+        pending = { deadline = now + 2, confirmed = not provisional,
+            stealthAtSend = provisional and stealthed == true }
     end
     function tracker:waiting(now)
         if pending and pending.deadline and now > pending.deadline then self:cancel() end
@@ -21,8 +22,20 @@ function addon.newLedger(credit, skip)
     function tracker:needsWindow()
         return pending and not pending.slot and not pending.closed
     end
-    -- An isolated personal receipt has no source of its own. Only the player
-    -- can attribute it when the client never supplies a matching coin slot.
+    function tracker:closedWithoutSlot()
+        return pending and pending.closed and not pending.slot
+    end
+    -- Unresolved sources can still be verified later, but never by timing alone.
+    function tracker:requireSource()
+        if pending then
+            pending.stealthAtSend, pending.stealthUntil = false, nil
+        end
+    end
+    function tracker:observeAmount(amount)
+        if not pending or not amount then return end
+        if pending.amount and pending.amount ~= amount then return self:cancel() end
+        pending.amount = amount
+    end
     function tracker:review(now, replacing)
         if pending and pending.confirmed and pending.paid and not pending.slot
             and (replacing or now >= pending.reviewAt) then
@@ -34,7 +47,7 @@ function addon.newLedger(credit, skip)
     function tracker:match(now, slot, amount)
         if not self:waiting(now) then return end
         if not slot or pending.closed then return self:cancel() end
-        if pending.slot and (slot ~= pending.slot or (pending.amount and amount and pending.amount ~= amount)) then
+        if (pending.slot and slot ~= pending.slot) or (pending.amount and amount and pending.amount ~= amount) then
             return self:cancel()
         end
         if pending.paid and not pending.slot then
@@ -61,6 +74,10 @@ function addon.newLedger(credit, skip)
     function tracker:confirm(now)
         if not self:waiting(now) or pending.confirmed then return false end
         pending.confirmed = true
+        if pending.stealthAtSend then
+            pending.stealthUntil = now + 1.5
+            if pending.closed and not pending.slot then pending.deadline = pending.stealthUntil end
+        end
         if not pending.closed then
             pending.deadline = nil
             if not pending.slot then pending.deadline = now + 2 end
@@ -81,6 +98,13 @@ function addon.newLedger(credit, skip)
         end
         if not pending.slot then
             if pending.paid then return self:cancel() end
+            -- Only a receipt arriving after success qualifies. Consume the
+            -- attempt before updating the display or receiving another event.
+            if pending.stealthUntil and now <= pending.stealthUntil then
+                pending = nil
+                credit(amount, false, true)
+                return
+            end
             pending.paid, pending.amount, pending.reviewAt = true, amount, now + 0.35
             pending.deadline = math.max(pending.deadline, now + 0.5)
             return
@@ -95,7 +119,8 @@ function addon.newLedger(credit, skip)
     function tracker:close(now)
         if not self:waiting(now) or pending.closed then return end
         if not pending.slot then
-            pending.closed, pending.deadline = true, now + 0.5
+            pending.closed = true
+            pending.deadline = math.max(now + 0.5, pending.stealthUntil or 0)
             return
         end
         if not pending.cleared and not pending.exactReceipt then return self:cancel() end
@@ -179,5 +204,20 @@ function addon.ledgerCheck()
     t:match(36, 1, nine)
     t:clear(36, 1)
     t:close(36)
-    return total == before + 9
+    if total ~= before + 9 then return false end
+    t:cast(40, true, true)
+    t:confirm(41)
+    t:close(41.1)
+    t:receipt(42.5, nine)
+    t:receipt(42.5, nine)
+    if total ~= before + 18 then return false end
+    t:cast(43, true, true)
+    t:confirm(43)
+    t:receipt(44.51, nine)
+    if t:review(44.9) ~= nine then return false end
+    t:cast(45, true, true)
+    t:requireSource()
+    t:confirm(45)
+    t:receipt(45.1, nine)
+    return total == before + 18 and t:review(45.5) == nine
 end

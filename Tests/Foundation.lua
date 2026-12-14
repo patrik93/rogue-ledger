@@ -58,6 +58,11 @@ end
 local db = RogueLedgerDB
 assert(db.minimap == false and db.minimapStep == 7)
 assert(not db.stones.enabled and db.stones.strongest)
+assert(db.reminders.enabled and db.reminders.main and db.reminders.off and not db.reminders.combat)
+assert(db.reminders.missing)
+db.reminders.missing = false
+assert(not addon.prepareDatabase(db).reminders.missing)
+db.reminders = {main = false, mounted = false, combat = true, off = "SENTINEL", extra = true}
 db.stones = {enabled = true, strongest = false, extra = "SENTINEL"}
 local invalidMode = addon.prepareDatabase({schema = 2, ledger = {lifetimeCopper = 0},
     minimap = "SENTINEL", minimapStep = 12})
@@ -85,6 +90,8 @@ db = RogueLedgerDB
 assert(not db.extra and not db.ledger.extra and not db.ledger.enabled)
 assert(db.ledger.lifetimeCopper == 42)
 assert(db.stones.enabled and not db.stones.strongest and not db.stones.extra)
+assert(not db.reminders.main and db.reminders.off and db.reminders.combat)
+assert(not db.reminders.mounted and db.reminders.dead and db.reminders.resting and not db.reminders.extra)
 assert(db.minimap and db.minimapStep == 3.125)
 assert(not db.poisons.preferred)
 assert(db.poisons.visible.Instant == false and db.poisons.visible.Deadly == true)
@@ -105,7 +112,7 @@ run("probe")
 assert(calls == 0)
 run("debug")
 for i = 1, 251 do run("probe") end
-assert(calls == 502 and output == "OH unavailable")
+assert(calls == 502 and output == "OH slot unavailable / weapon unavailable")
 local previous = print
 local count
 function print(key, value)

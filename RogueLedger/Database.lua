@@ -42,8 +42,16 @@ function addon.prepareDatabase(saved)
         visible[family.key] = type(stored) ~= "table" or stored[family.key] ~= false
     end
     local stones = type(saved.stones) == "table" and saved.stones or {}
+    local reminders = type(saved.reminders) == "table" and saved.reminders or {}
     return {
         schema = 2,
+        reminders = {
+            enabled = reminders.enabled ~= false,
+            missing = reminders.missing ~= false,
+            main = reminders.main ~= false, off = reminders.off ~= false,
+            dead = reminders.dead ~= false, mounted = reminders.mounted ~= false,
+            resting = reminders.resting ~= false, combat = reminders.combat == true,
+        },
         stones = {enabled = stones.enabled == true, strongest = stones.strongest ~= false},
         minimap = saved.minimap == true,
         minimapStep = step,

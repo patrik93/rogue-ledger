@@ -4,6 +4,14 @@ local poisonWidth, moneyWidth = 0, 0
 local launcher
 local expanded = false
 
+function addon.setReminderBorder(level)
+    if not launcher or launcher.warning == level then return end
+    launcher.warning = level
+    if level == 2 then launcher.border:SetVertexColor(1, 0.15, 0.12)
+    elseif level == 1 then launcher.border:SetVertexColor(1, 0.72, 0.1)
+    else launcher.border:SetVertexColor(1, 1, 1) end
+end
+
 local function syncVisibility()
     if not panel then return end
     local visible = not addon.db.minimap or expanded
@@ -111,6 +119,7 @@ local function createLauncher()
     icon:SetPoint("CENTER")
     icon:SetTexture(C_Item.GetItemIconByID(6947) or 134400)
     local border = button:CreateTexture(nil, "OVERLAY")
+    button.border = border
     border:SetSize(54, 54)
     border:SetPoint("TOPLEFT")
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")

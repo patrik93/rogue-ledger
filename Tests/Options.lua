@@ -17,7 +17,8 @@ function methods:SetPoint(_, x) self.x = x end
 function methods:SetShown(value) self.shown = value end
 function methods:Show() self.shown = true end
 function methods:IsShown() return self.shown end
-function methods:SetText(text) if text == "All poisons" then all = self end end
+function methods:SetText(text) self.text = text if text == "All poisons" then all = self end end
+function methods:SetTextColor(r,g,b) self.green = g end
 function methods:SetChecked(value) self.checked = value end
 function methods:GetChecked() return self.checked end
 function CreateFrame(kind)
@@ -28,11 +29,13 @@ end
 function methods:CreateTexture() return CreateFrame("Texture") end
 function methods:CreateFontString() return CreateFrame("Font") end
 function InCombatLockdown() return false end
-for _, file in ipairs({"Database", "Poisons", "Frames"}) do
+for _, file in ipairs({"Database", "Poisons", "Reminders", "Frames"}) do
     assert(loadfile("RogueLedger/" .. file .. ".lua"))("RogueLedger", addon)
 end
 addon.db = addon.prepareDatabase(nil)
 addon.sharedPanel, addon.drag = noop, noop
+addon.setReminderBorder = noop
+UnitIsDeadOrGhost, IsMounted, IsResting = noop, noop, noop
 addon.sectionWidth = function(_, width) addon.width = width end
 addon.readHand = function() return {state="bare"} end
 addon.weaponID = function(slot) return slot end
@@ -48,7 +51,11 @@ function addon.paintPoison(button, _, slot, rank)
 end
 addon.setPoisonDisplay(true)
 addon.toggleOptions()
-assert(#checks == 7 and addon.width == 176)
+assert(#checks == 15 and checks[15].checked and addon.width == 176)
+assert(checks[8].checked and checks[13].checked and not checks[14].checked)
+checks[14]:SetChecked(true)
+checks[14]:OnClick()
+assert(addon.db.reminders.combat)
 assert(not checks[6].checked and checks[7].checked)
 for mask = 0, 31 do
     for i = 1, 5 do
@@ -86,4 +93,22 @@ assert(addon.width == 388 and rows[16].stones[addon.stones[11]].shown)
 checks[6]:SetChecked(false)
 checks[6]:OnClick()
 assert(addon.width == 176 and not rows[16].stones[addon.stones[1]].shown)
+addon.readHand = function(slot)
+    if slot == 16 then return {state="poison", item=6947, seconds=59} end
+    return {state="stone", item=12404, seconds=60}
+end
+IsResting = function() return true end
+checks[13]:OnClick()
+for slot=16,17 do
+    assert(rows[slot].timer.green == 0.26 and not rows[slot].highlight.shown)
+    assert(rows[slot].handle.muted == "resting")
+end
+checks[13]:SetChecked(false)
+checks[13]:OnClick()
+assert(rows[16].timer.text == "! 00:59" and rows[17].timer.text == "! 01:00")
+assert(rows[16].highlight.shown and rows[17].highlight.shown)
+checks[9]:SetChecked(false)
+checks[9]:OnClick()
+assert(not rows[16].highlight.shown and rows[16].timer.green == 0.83)
+assert(rows[17].highlight.shown)
 print("Poison display options passed")

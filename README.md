@@ -1,12 +1,24 @@
-# RogueLedger 0.5.1 • WoW Forever development build
+# RogueLedger 0.6.4 • WoW Forever development build
 
-Extract [RogueLedger-0.5.1-dev.zip](RogueLedger-0.5.1-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.6.4-dev.zip](RogueLedger-0.6.4-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
 Always visible is the default. Right-click either hand header or type `/rledger minimap` to minimize the whole panel to the Instant Poison icon on the minimap. Left-click the icon to open or hide the panel. Hold the left mouse button and drag the icon around the rim. Release to save the position. Movement is available outside combat when unlocked. Use `/rledger lock` to toggle the lock. Shift-right-click the icon or type `/rledger always` to restore the always-visible panel.
 
 Minimap mode starts collapsed at login and after a reload. The mode and icon position are saved per rogue. Confirmed income continues to count while hidden. Reopening refreshes the poisons and stock. Application remains available outside combat.
+
+## Coating reminders
+
+**Highlight missing or expired coatings** starts enabled under `/rledger options`. After two bare readings on an eligible hand the header shows **Missing** in red and the minimap border turns red. If RogueLedger saw the coating disappear, it shows **Expired** even after the banner fades. Applying a coating clears that hand's warning. Reloading, swapping equipment or muting clears this history, so a still-bare hand returns as **Missing** when checks resume.
+
+If the timer shows `--:--` during an active coating, enable `/rledger debug`, then use `/rledger probe` to compare the inventory slot and weapon readings. The weapon reading is used as a fallback when the inventory slot reports no enchant. Toggle debug off again to clear the history.
+
+Open `/rledger options` to configure visual reminders per hand. The timer and minimap border turn amber at five minutes or ten poison charges, then red at one minute or three charges. When alerts are active, the hand header also lights up and a red timer shows an exclamation mark. The minimap uses the more urgent hand. Collapsing the panel keeps reminders running.
+
+When a tracked poison or stone disappears from the same equipped item, two consecutive bare readings trigger one five-second banner with the hand, item name and in-game icon. Manual removal can look like expiration. Equipping an uncoated item or logging in with bare hands produces no alert.
+
+Fishing poles, empty slots and incompatible equipment are always ignored. Death or ghost form, mounting and resting mute reminders by default. Combat muting is optional. Suppression discards missed alerts. Timer colors stay visible while alerts are muted. Hover over the hand label or use `/rledger reminders` to see the timer and any mute reason for each hand. No sounds or automatic panel opening.
 
 ## Poison options
 
@@ -34,9 +46,13 @@ The right side shows the lifetime total under the Pick Pocket icon. Shift-drag e
 
 ## Pick Pocket
 
-The coin strip tracks confirmed direct income for this character since installation. Hover to see the last pickup and unconfirmed attempts since reload. The total excludes item value, ordinary loot and later box contents.
+The coin strip tracks confirmed direct income for this character since installation. Hover to see the last pickup and unconfirmed attempts since reload. The total excludes item value and later box contents.
 
-The ledger checks a living target or mouseover NPC. After Pick Pocket succeeds, a verified coin amount counts when that slot clears and the window closes, even without a separate chat receipt. After a macro changes targets it can also verify the coin source through a live nameplate. It preserves an earlier open pickup during repeated presses. If a successful cast produces a personal money receipt with no verified source, the visible strip offers the amount for review. Left-click to confirm Pick Pocket income or right-click to skip. Only the latest unresolved prompt is shown. Unconfirmed receipts never enter saved totals. Rapid kills, conflicting sources and unsupported localized receipt formats can still cause missed pickups.
+The ledger checks a living target or mouseover NPC. After Pick Pocket succeeds, a verified coin amount counts when that slot clears and the window closes, even without a separate chat receipt. After a macro changes targets it can also verify the coin source through a live nameplate. It preserves an earlier open pickup during repeated presses.
+
+When no verified slot is available, a personal money receipt qualifies immediately if Pick Pocket was sent while stealthed, succeeded and the receipt arrived within 1.5 seconds after success. Attacking after sending is fine. A known conflicting source, multiple coin slots or a mismatched amount blocks credit. An unrelated source-free pickup in this short window can still be counted incorrectly. Debug mode labels the fallback “Credited by stealth and receipt timing”.
+
+Other ambiguous receipts may still appear for manual review. Left-click to confirm or right-click to skip. Only the latest unresolved prompt is shown. Missed spell events and unsupported localizations can still cause missed pickups.
 
 ## Commands
 
@@ -62,6 +78,6 @@ The ledger checks a living target or mouseover NPC. After Pick Pocket succeeds, 
 
 - Check a bare main hand, then a bare off hand with a different poison. Each click should start application to exactly one weapon. A loose targeting cursor or a need to open the character panel is a failed test. Verify replacement, cancellation, combat, a weapon swap and a depleted stack.
 - Run `/rledger check` and compare the total before and after a pickup with auto-loot on and off. Check an untouched pocket, a failed cast and a subsequent corpse separately. If the total stays at zero, enable /rledger debug before one pickup, run /rledger and /rledger debug show, then turn debugging off. Confirm that hiding the strip preserves tracking and that a reload preserves totals.
-- For development, run `Tests/Privacy.ps1` from PowerShell. With an available Lua 5.1 interpreter, run each of `Tests/Foundation.lua`, `Tests/Poisons.lua`, `Tests/Actions.lua`, `Tests/Minimap.lua`, `Tests/Options.lua` and `Tests/Ledger.lua` separately from the project root. They use synthetic inputs. The button tests inspect attributes and cannot simulate Blizzard's protected action handling.
+- For development, run `Tests/Privacy.ps1` from PowerShell. With an available Lua 5.1 interpreter, run each of `Tests/Foundation.lua`, `Tests/Poisons.lua`, `Tests/Actions.lua`, `Tests/Minimap.lua`, `Tests/Options.lua`, `Tests/Reminders.lua` and `Tests/Ledger.lua` separately from the project root. They use synthetic inputs. The button tests inspect attributes and cannot simulate Blizzard's protected action handling.
 
 See the [implementation tracker](RogueLedger-plan.md) for outstanding client checks and the saved field allowlist.
