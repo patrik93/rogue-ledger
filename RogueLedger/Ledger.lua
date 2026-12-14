@@ -1,5 +1,19 @@
 local _, addon = ...
 
+-- A fresh send clears the time guard. A distinct readable cast can also
+-- start immediately, even when two pickups pay the same amount.
+function addon.repeatedSuccess(cast, previous, now, replayUntil)
+    if cast and previous then return cast == previous end
+    return now < replayUntil
+end
+
+-- A second cast can receive the previous pickup's delayed money event.
+-- A changed target alone is not proof of a new source after /cleartarget.
+function addon.repeatedPickup(previous, now, amount, verifiedSource)
+    if not previous or now > previous.untilTime or amount ~= previous.amount then return false end
+    return not verifiedSource or not previous.source or verifiedSource == previous.source
+end
+
 -- At most one live attempt. All events are reduced to gameplay facts first.
 function addon.newLedger(credit, skip)
     local pending
@@ -133,6 +147,16 @@ end
 -- Replay synthetic events without touching saved data. Fail closed if the
 -- reducer or receipt parser no longer agrees with these invariants.
 function addon.ledgerCheck()
+    local prior = {amount=9, source="Creature-1", untilTime=11.5}
+    if not addon.repeatedPickup(prior, 10.1, 9, nil)
+        or not addon.repeatedPickup(prior, 10.1, 9, "Creature-1")
+        or addon.repeatedPickup(prior, 10.1, 9, "Creature-2")
+        or addon.repeatedPickup(prior, 10.1, 10, nil)
+        or addon.repeatedPickup(prior, 11.6, 9, nil) then return false end
+    if not addon.repeatedSuccess("Cast-A", "Cast-A", 11, 10.5)
+        or addon.repeatedSuccess("Cast-B", "Cast-A", 10, 10.5)
+        or not addon.repeatedSuccess(nil, "Cast-A", 10, 10.5)
+        or addon.repeatedSuccess(nil, nil, 10, 0) then return false end
     local parse = addon.coinParser("%d Gold", "%d Silver", "%d Copper", "You loot %s.")
     local amount = parse("You loot 2 Gold, 1 Silver 3 Copper.", true)
     if amount ~= 20103 or parse("Your share is 3 Copper.", true) then return false end

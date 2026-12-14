@@ -14,7 +14,7 @@ function widget:CreateTexture() return self end
 function widget:CreateFontString()
     local font = setmetatable({}, {__index = widget})
     function font:SetText(value) self.value = value end
-    function font:SetTextColor(r,g,b) self.green = g end
+    function font:SetTextColor(r,g,b) self.red, self.green = r, g end
     function font:SetPoint(_, _, _, _, y) self.y = y end
     return font
 end
@@ -65,6 +65,7 @@ local function event(key, ...)
 end
 local function cast()
     open = false
+    now = now + 2
     event("UNIT_SPELLCAST_SUCCEEDED", "player", nil, 921)
     open = true
     event("LOOT_READY")
@@ -148,6 +149,7 @@ assert(ledger.lifetimeCopper == 420)
 -- Repeated successes, with loot visible only at the third notification.
 function GetLootSlotInfo() return 123, "22 Copper", 0 end
 local success = "UNIT_SPELLCAST_SUCCEEDED"
+now = now + 1
 event(success, "player", nil, 921)
 event(success, "player", nil, 921)
 open = true
@@ -159,6 +161,7 @@ event("LOOT_SLOT_CLEARED", 1)
 event("LOOT_CLOSED")
 assert(ledger.lifetimeCopper == 442)
 -- Already readable on first success. A matching receipt survives until close.
+now = now + 2
 event(success, "player", nil, 921)
 event("CHAT_MSG_MONEY", "You loot 22 Copper.")
 assert(ledger.lifetimeCopper == 442)
@@ -166,6 +169,7 @@ event("LOOT_CLOSED")
 event("LOOT_CLOSED")
 assert(ledger.lifetimeCopper == 464)
 source = "Creature-2"
+now = now + 2
 event(success, "player", nil, 921)
 event("CHAT_MSG_MONEY", "You loot 22 Copper.")
 event("LOOT_CLOSED")
@@ -185,6 +189,7 @@ assert(review.shown and ledger.lifetimeCopper == 464)
 review.scripts.OnClick(review, "LeftButton")
 review.scripts.OnClick(review, "LeftButton")
 assert(not review.shown and ledger.lifetimeCopper == 486)
+now = now + 1
 event(success, "player", nil, 921)
 event("CHAT_MSG_MONEY", "You loot 22 Copper.")
 now = now + 0.5
@@ -197,6 +202,7 @@ event("LOOT_SLOT_CLEARED", 1)
 event("CHAT_MSG_MONEY", "You loot 22 Copper.")
 assert(ledger.lifetimeCopper == 508 and not review.shown)
 -- /cleartarget and /targetenemy can change selection before loot arrives.
+now = now + 2
 open = false
 local current, plate = "Creature-1", "Creature-1"
 function UnitExists(unit) return unit == "target" or unit == "nameplate3" end
@@ -212,6 +218,7 @@ event("LOOT_SLOT_CLEARED", 1)
 event("CHAT_MSG_MONEY", "You loot 22 Copper.")
 assert(ledger.lifetimeCopper == 530)
 -- A recycled nameplate cannot establish that the victim is still alive.
+now = now + 2
 open, current, plate = false, "Creature-1", "Creature-3"
 event("UNIT_SPELLCAST_SENT", "player", nil, nil, 921)
 event(success, "player", nil, 921)
@@ -267,6 +274,7 @@ event("CHAT_MSG_MONEY", "You loot 9 Copper.")
 event("CHAT_MSG_MONEY", "You loot 9 Copper.")
 assert(reads == 1 and ledger.lifetimeCopper == 548 and not review.shown)
 -- Gaining stealth after sending cannot qualify. Nor can an unavailable read.
+now = now + 2
 for i=1,3 do
     stealth = i == 2
     if i == 3 then IsStealthed = function() error("synthetic restriction") end end
@@ -307,6 +315,7 @@ assert(ledger.lifetimeCopper == 557)
 -- Exercise the normal credit path with distinct amounts, including a repeat.
 open = false
 for _, amount in ipairs({12, 31, 31, 88, 14}) do
+    now = now + 2
     event(sent, "player", nil, nil, 921)
     event(success, "player", nil, 921)
     event("CHAT_MSG_MONEY", "You loot " .. amount .. " Copper.")
@@ -320,4 +329,64 @@ for i, amount in ipairs({14,88,31,31}) do
 end
 event("CHAT_MSG_MONEY", "You loot 20 Copper.")
 assert(ledger.recentCopper[1] == 14 and ledger.lifetimeCopper == 733)
+-- The same pickup can be followed by another success and a complete
+-- loot snapshot. Neither the total nor the displayed history should move.
+function GetNumLootItems() return open and 1 or 0 end
+local function replayLoot(castKey)
+    open = true
+    event(success, "player", castKey, 921)
+    event("LOOT_READY")
+    event("LOOT_SLOT_CLEARED", 1)
+    event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+    event("LOOT_CLOSED")
+    open = false
+end
+event(sent, "player", nil, nil, 921)
+replayLoot("Cast-test-1")
+assert(ledger.lifetimeCopper == 742)
+replayLoot(nil)
+now = now + 1
+replayLoot("Cast-test-1")
+assert(ledger.lifetimeCopper == 742 and not subscriptions.CHAT_MSG_MONEY)
+assert(widget.rows[1].value == "+0g 0s 9c" and widget.rows[1].green > widget.rows[1].red)
+assert(widget.rows[2].value == "+0g 0s 14c" and widget.rows[2].green == widget.rows[2].red)
+-- Another macro press with a different cast marker repeats the same loot.
+event(sent, "player", nil, nil, 921)
+replayLoot("Cast-test-repeat")
+assert(ledger.lifetimeCopper == 742 and ledger.recentCopper[2] == 14)
+-- Distinct verified NPCs paying the same amount are legitimate, even when rapid.
+current, source = "Creature-2", "Creature-2"
+event(sent, "player", nil, nil, 921)
+replayLoot("Cast-test-2")
+assert(ledger.lifetimeCopper == 751 and ledger.recentCopper[3] == 14)
+assert(ledger.recentCopper[1] == 9 and ledger.recentCopper[2] == 9)
+-- The first pickup settles on slot clear/close alone. Its delayed receipt
+-- arrives after the macro has already selected another NPC.
+current, source = "Creature-3", "Creature-3"
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+open = false
+now = now + 0.08
+current = "Creature-4"
+event(sent, "player", nil, nil, 921)
+event(success, "player", "Cast-test-4", 921)
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+assert(ledger.lifetimeCopper == 760 and ledger.recentCopper[4] == 14)
+event("CHAT_MSG_MONEY", "You loot 17 Copper.")
+assert(ledger.lifetimeCopper == 777 and ledger.recentCopper[1] == 17)
+assert(widget.rows[2].value == "+0g 0s 9c")
+-- Two rapid presses with no loot window and just one personal payment.
+now = now + 0.12
+event(sent, "player", nil, nil, 921)
+event(success, "player", "Cast-test-5", 921)
+event("CHAT_MSG_MONEY", "You loot 17 Copper.")
+assert(ledger.lifetimeCopper == 777 and ledger.recentCopper[2] == 9)
+now = now + 2.1
+scripts.OnUpdate()
+assert(not review.shown and not subscriptions.CHAT_MSG_MONEY)
+event(sent, "player", nil, nil, 921)
+event(success, "player", "Cast-test-6", 921)
+event("CHAT_MSG_MONEY", "You loot 17 Copper.")
+assert(ledger.lifetimeCopper == 794)
 print("Ledger synthetic event tests passed")

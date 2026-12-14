@@ -13,6 +13,11 @@ if ($source -match 'GetMoney|UnitName|GetAccount|SendChat|SendAddon|C_ChatInfo|C
     throw 'Unexpected API'
 }
 $money = Get-Content -LiteralPath (Join-Path $root 'Money.lua') -Raw
+if (-not $money.Contains('cast:match("^Cast%-")') -or
+    (Get-Content -LiteralPath (Join-Path $root 'Database.lua') -Raw) -match 'lastCast|replayUntil|lastPickup' -or
+    (Get-Content -LiteralPath (Join-Path $root 'Diagnostics.lua') -Raw) -match 'lastCast|replayUntil|lastPickup') {
+    throw 'Review transient Pick Pocket cast markers'
+}
 if ([regex]::Matches($source, 'pcall\(IsStealthed\)').Count -ne 1 -or
     -not $money.Contains('tracker:cast(now, sent, sent and stealthAtSend())') -or
     $money -match 'IsStealthed\(' -or

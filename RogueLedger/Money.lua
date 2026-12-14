@@ -5,6 +5,9 @@ local spell = 921
 local ready = false
 local status = "disabled"
 local preexistingUntil = 0
+-- The pickup guard survives a new macro press independently of cast replay.
+local lastCast, replayUntil = nil, 0
+local lastPickup
 local reviewButton, reviewAmount, credit
 
 local function dismissReview()
@@ -95,7 +98,7 @@ local function createStrip()
 end
 
 -- Check the target's type before querying a GUID. Only a temporary NPC
--- reference is retained for the duration of a Pick Pocket attempt.
+-- reference is retained for the attempt and its short replay window.
 local function liveNPC(unit)
     if not UnitExists(unit) or UnitIsPlayer(unit) or UnitPlayerControlled(unit)
         or UnitIsDeadOrGhost(unit) then return nil end
@@ -169,6 +172,13 @@ local function stealthAtSend()
     return value == true or value == 1
 end
 
+local function expirePickup()
+    if not lastPickup or GetTime() > lastPickup.untilTime then
+        lastPickup = nil
+        frame:SetScript("OnUpdate", nil)
+    end
+end
+
 local function stopAttempt()
     victim, castMouse = nil, nil
     frame:UnregisterEvent("CHAT_MSG_MONEY")
@@ -177,7 +187,7 @@ local function stopAttempt()
     frame:UnregisterEvent("LOOT_SLOT_CLEARED")
     frame:UnregisterEvent("LOOT_CLOSED")
     frame:UnregisterEvent("PLAYER_LEAVING_WORLD")
-    frame:SetScript("OnUpdate", nil)
+    frame:SetScript("OnUpdate", lastPickup and expirePickup or nil)
 end
 
 local function inspectAvailable(now)
@@ -191,6 +201,7 @@ end
 local function offerReview(now, replacing)
     local amount = tracker:review(now, replacing)
     if not amount then return false end
+    replayUntil = now + 0.5
     stopAttempt()
     addon.stage("review")
     if addon.db.ledger.visible then
@@ -202,11 +213,23 @@ local function offerReview(now, replacing)
     return true
 end
 
-local function onEvent(event, first, spellID)
+local function onEvent(event, first, spellID, cast)
     local now = GetTime()
     if event == "UNIT_SPELLCAST_SENT" or event == "UNIT_SPELLCAST_SUCCEEDED" then
         if first ~= "player" or spellID ~= spell then return end
         local sent = event == "UNIT_SPELLCAST_SENT"
+        if not sent then
+            -- The second success argument identifies a spell cast. Ignore
+            -- restricted values and all other identifier types.
+            if (issecretvalue and issecretvalue(cast)) or type(cast) ~= "string"
+                or not cast:match("^Cast%-") then cast = nil end
+            if addon.repeatedSuccess(cast, lastCast, now, replayUntil) then
+                addon.stage("repeatCast")
+                if tracker:waiting(now) then inspectAvailable(now) end
+                return
+            end
+            lastCast = cast
+        end
         addon.stage(sent and "sent" or "cast")
         if sent then
             preexistingUntil = GetNumLootItems() > 0 and now + 2 or 0
@@ -244,6 +267,7 @@ local function onEvent(event, first, spellID)
             return
         end
         if mouse ~= target then castMouse = mouse end
+        if sent then replayUntil = 0 end
         if not victim then addon.stage("blocked") end
         tracker:cast(now, sent, sent and stealthAtSend())
         frame:RegisterEvent("CHAT_MSG_MONEY")
@@ -255,6 +279,7 @@ local function onEvent(event, first, spellID)
         local nextCheck = now
         frame:SetScript("OnUpdate", function()
             local tick = GetTime()
+            if lastPickup and tick > lastPickup.untilTime then lastPickup = nil end
             if offerReview(tick) then return end
             if not tracker:waiting(tick) then stopAttempt() return end
             if tracker:needsWindow() and tick >= nextCheck then
@@ -283,7 +308,14 @@ local function onEvent(event, first, spellID)
             if tracker:closedWithoutSlot() then tracker:cancel()
             else matchWindow(now) end
         end
-        tracker:receipt(now, amount)
+        -- Ignore an echo without consuming the new attempt. A later verified
+        -- slot or a different receipt can still establish a separate pickup.
+        if (tracker:needsWindow() or tracker:closedWithoutSlot())
+            and addon.repeatedPickup(lastPickup, now, amount, nil) then
+            addon.stage("repeatPickup")
+        else
+            tracker:receipt(now, amount)
+        end
     elseif event == "LOOT_CLOSED" then
         addon.stage("closed")
         tracker:close(now)
@@ -296,6 +328,18 @@ end
 credit = function(amount, fromSlot, fromStealth)
     local db = addon.db.ledger
     if not ready or not db.enabled or amount > 9007199254740991 - db.lifetimeCopper then return end
+    -- Manual confirmations have no fromSlot flag and may refer to an older pickup.
+    if fromSlot ~= nil then
+        local now = GetTime()
+        local source
+        if not fromStealth then source = victim end
+        if addon.repeatedPickup(lastPickup, now, amount, source) then
+            addon.stage("repeatPickup")
+            return
+        end
+        replayUntil = now + 0.5
+        lastPickup = {amount=amount, source=victim, untilTime=now + 1.5}
+    end
     db.lifetimeCopper = db.lifetimeCopper + amount
     addon.stage(fromStealth and "stealthCredit" or (fromSlot and "slotCredit" or "credited"))
     local recent = db.recentCopper
@@ -306,6 +350,8 @@ end
 
 function addon.setLedger(enabled)
     dismissReview()
+    lastCast, replayUntil = nil, 0
+    lastPickup = nil
     preexistingUntil = 0
     if not frame then
         frame = CreateFrame("Frame")
@@ -315,15 +361,16 @@ function addon.setLedger(enabled)
             addon.stage("skipped")
             skipped = skipped + 1
         end)
-        frame:SetScript("OnEvent", function(_, event, first, _, third, fourth)
-            local spellID
+        frame:SetScript("OnEvent", function(_, event, first, second, third, fourth)
+            local spellID, cast
             if event == "UNIT_SPELLCAST_SENT" then
                 spellID = fourth
             elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
                 spellID = third
+                cast = second
             end
             if issecretvalue and issecretvalue(spellID) then return end
-            if not pcall(onEvent, event, first, spellID) then
+            if not pcall(onEvent, event, first, spellID, cast) then
                 addon.stage("restricted")
                 tracker:cancel()
                 stopAttempt()

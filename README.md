@@ -1,6 +1,6 @@
-# RogueLedger 0.7.2 • WoW Forever development build
+# RogueLedger 0.7.4 • WoW Forever development build
 
-Extract [RogueLedger-0.7.2-dev.zip](RogueLedger-0.7.2-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.4-dev.zip](RogueLedger-0.7.4-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
@@ -50,7 +50,7 @@ Shift-drag either hand header or the amount to move the combined panel. Holding 
 
 ## Pick Pocket
 
-The right side of the panel shows lifetime income under **Pocket Money**. **Recent** shows four rows, newest at the top in green. Unused rows stay blank. Each credited pickup moves older entries down, dropping only the oldest once full. Equal amounts occupy separate rows. The total and up to four amounts are saved per character. Hover to see the same history and unconfirmed attempts since reload. The total excludes item value and later box contents.
+The right side of the panel shows lifetime income under **Pocket Money**. **Recent** shows four rows, newest at the top in green. Unused rows stay blank. Each credited pickup moves older entries down, dropping only the oldest once full. Repeated success events for the same Pick Pocket cast are ignored. For 1.5 seconds after an automatic credit, a second macro press cannot count the same amount again without a verified different NPC. This can miss a genuine equal pickup if its source is unavailable. A verified different NPC can pay the same amount immediately. The total and up to four amounts are saved per character. Hover to see the same history and unconfirmed attempts since reload. The total excludes item value and later box contents.
 
 The ledger checks a living target or mouseover NPC. After Pick Pocket succeeds, a verified coin amount counts when that slot clears and the window closes, even without a separate chat receipt. After a macro changes targets it can also verify the coin source through a live nameplate. It preserves an earlier open pickup during repeated presses.
 
