@@ -1,6 +1,6 @@
-# RogueLedger 0.7.5 • WoW Forever development build
+# RogueLedger 0.7.7 • WoW Forever development build
 
-Extract [RogueLedger-0.7.5-dev.zip](RogueLedger-0.7.5-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.7-dev.zip](RogueLedger-0.7.7-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
@@ -12,9 +12,15 @@ Confirmed income continues to count while hidden. Reopening refreshes the poison
 
 ## Coating reminders
 
+Left-click anywhere on an expiration banner marked **Reapply** to use the expired poison rank or stone tier on the named hand outside combat. This works even with the panel collapsed. Visibility filters do not change the item. The two Elemental Stone variants are equivalent. If the item runs out, the banner shows **Out of stock**. Choose another rank from the panel if needed. The banner stays until the game reports the coating, the timer runs out or normal suppression takes effect.
+
 Choose **Expiration banner duration** in `/rledger options`. The choices are 30s, 60s, **120s** (default), 300s and **Until reapply**. When both a poison and a stone are detected on a hand, each has its own expiration banner. Reapplying that effect clears its banner. Temporary mutes pause visible time. Changing the duration also affects banners still active.
 
-**Highlight missing or expired coatings** starts enabled. After two bare readings on an eligible hand the header shows **Missing** in red and the minimap border turns red. If RogueLedger saw the coating disappear, it shows **Expired** even after the banner times out. Reloading, changing weapons or disabling reminders clears active banners. The duration preference is saved per character.
+**Highlight missing or expired coatings** starts enabled. After two bare readings on an eligible hand the header shows **Missing** in red and the minimap border turns red. If RogueLedger saw the coating disappear, it shows **Expired** even after the banner times out.
+
+After login or reload, RogueLedger checks the last poison and stone observed on each hand for the same weapon item ID. Missing effects return as clickable **Reapply** banners with a fresh duration. Choose **Until reapply** to keep them visible. Smart suppression still applies.
+
+If a bare hand has no matching history and missing warnings are enabled, **Apply** offers the first visible poison family with usable stock and, when stones are enabled, the strongest compatible usable stone. Check the displayed name before clicking. Suggestions become remembered coatings only after the game reports them applied.
 
 If the timer shows `--:--` during an active coating, enable `/rledger debug`, then use `/rledger probe` to compare the inventory slot and weapon readings. The weapon list supplements the inventory slot so both active effects can be displayed. Toggle debug off again to clear the history.
 

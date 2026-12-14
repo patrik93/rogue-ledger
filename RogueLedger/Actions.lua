@@ -49,13 +49,23 @@ local function clear(button)
     button:SetAttribute("item", nil)
 end
 
-local function prepare(button)
+local function beginClick(button)
     -- This unprotected Blizzard action template runs only outside combat.
     -- The weapon slot is fixed at creation. Never target a bag or cursor slot.
     clear(button)
-    if button.blocked or not addon.db.poisons.enabled or InCombatLockdown()
+    if not addon.db.poisons.enabled or InCombatLockdown()
         or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then return end
     if SpellIsTargeting and SpellIsTargeting() then return end
+    return true
+end
+
+local function arm(button, id)
+    button:SetAttribute("item", "item:" .. id)
+    button:SetAttribute("type", "item")
+end
+
+local function prepare(button)
+    if not beginClick(button) or button.blocked then return end
     local hand = addon.readHand(button.slot)
     local id, usable
     if button.family.stone then
@@ -75,8 +85,7 @@ local function prepare(button)
         or addon.weaponID(button.slot) ~= button.weapon
         or hand.state ~= button.state or (effect and effect.item) ~= button.coating
         or not known(hand) then return end
-    button:SetAttribute("item", "item:" .. id)
-    button:SetAttribute("type", "item")
+    arm(button, id)
 end
 
 local function tooltip(self)
@@ -101,16 +110,78 @@ local function tooltip(self)
     GameTooltip:Show()
 end
 
-function addon.createPoisonButton(parent, family, i)
+local function actionButton(parent, slot, beforeClick)
     local b = CreateFrame("Button", nil, parent, "InsecureActionButtonTemplate")
-    b.slot, b.label, b.family = parent.slot, parent.label, family
-    b:SetSize(30, 30)
-    b:SetPoint("TOPLEFT", 5 + (i-1)*34, -6)
+    b.slot = slot
     b:RegisterForClicks("LeftButtonUp")
     b:SetAttribute("useOnKeyDown", false)
     b:SetAttribute("target-slot", b.slot)
-    b:SetScript("PreClick", prepare)
+    b:SetScript("PreClick", beforeClick)
     b:SetScript("PostClick", clear)
+    return b
+end
+
+-- A reminder identifies one expired rank, independent of panel filters.
+-- The two Elemental Stone items share one effect and tier.
+local expiredRanks = {}
+for _, family in ipairs(addon.families) do
+    for _, id in ipairs(family) do expiredRanks[id] = {id} end
+end
+for _, family in ipairs(addon.stones) do
+    for _, id in ipairs(family) do expiredRanks[id] = family end
+end
+
+local function reminderItem(notice)
+    local weapon, kind = addon.weaponID(notice.slot)
+    if not weapon or weapon ~= notice.weapon then return nil, "Weapon changed" end
+    if not addon.remindersAllowed(notice.slot, weapon) then return nil, "Muted" end
+    local rank = expiredRanks[notice.item]
+    if not rank then return nil, "Unknown coating" end
+    if rank.stone and (not kind or (rank.stone ~= "either" and rank.stone ~= kind)) then
+        return nil, "Incompatible"
+    end
+    local hand = addon.readHand(notice.slot)
+    if not known(hand) or hand.partial then return nil, "Unverified" end
+    if addon.activeCoating(hand, rank.stone) then return nil, "Already coated" end
+    local id, count, usable = addon.bestRank(rank)
+    if count == 0 then return nil, "Out of stock" end
+    if not usable then return nil, "Unavailable" end
+    return id
+end
+
+local function reapply(button)
+    if not beginClick(button) or not button:IsVisible() then return end
+    local id = reminderItem(button.notice)
+    if id and id == button.item then arm(button, id) end
+end
+
+function addon.updateReminderAction(notice)
+    local button = notice.action
+    local id, blocked
+    if InCombatLockdown() then
+        blocked = "In combat"
+    else
+        id, blocked = reminderItem(notice)
+    end
+    if id and not button then
+        button = actionButton(notice, notice.slot, reapply)
+        button.notice = notice
+        button:SetAllPoints(notice)
+        button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+        notice.action = button
+    end
+    if button then
+        button.item = id
+        button:SetShown(id ~= nil)
+    end
+    notice.hint:SetText(blocked or (notice.suggested and "|cff80ef9bApply|r" or "|cff80ef9bReapply|r"))
+end
+
+function addon.createPoisonButton(parent, family, i)
+    local b = actionButton(parent, parent.slot, prepare)
+    b.label, b.family = parent.label, family
+    b:SetSize(30, 30)
+    b:SetPoint("TOPLEFT", 5 + (i-1)*34, -6)
     b:SetScript("OnEnter", tooltip)
     b:SetScript("OnLeave", addon.hideTooltip)
     b:SetScript("OnHide", addon.hideTooltip)

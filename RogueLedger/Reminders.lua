@@ -3,6 +3,7 @@ local _, addon = ...
 -- This clock stays visible when the shared panel is collapsed.
 local clock
 local states, notices = {}, {}
+local restored = {}
 local elapsed = 0
 
 local function muteReason(settings)
@@ -56,11 +57,12 @@ function addon.resetReminder(slot)
     hide(-slot)
 end
 
-local function notify(slot, item)
+local function notify(slot, item, weapon, restoredItem, suggested)
     local main = math.abs(slot) == INVSLOT_MAINHAND
     local frame = notices[slot]
     if not frame then
         frame = CreateFrame("Frame", nil, UIParent)
+        frame.slot = math.abs(slot)
         frame:SetFrameStrata("HIGH")
         frame:SetSize(348, 48)
         frame:SetPoint("CENTER", UIParent, "CENTER", 0, (main and 162 or 110) + (slot < 0 and 104 or 0))
@@ -72,13 +74,22 @@ local function notify(slot, item)
         frame.icon:SetPoint("LEFT", 6, 0)
         local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         title:SetPoint("TOPLEFT", 50, -8)
-        title:SetText(main and "RogueLedger - Main hand coating expired" or "RogueLedger - Off hand coating expired")
+        frame.title = title
         frame.nameText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         frame.nameText:SetPoint("BOTTOMLEFT", 50, 8)
+        frame.nameText:SetWidth(188)
+        frame.nameText:SetJustifyH("LEFT")
+        frame.hint = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        frame.hint:SetPoint("BOTTOMRIGHT", -10, 8)
         notices[slot] = frame
     end
+    local label = main and "Main hand" or "Off hand"
+    frame.title:SetText("RogueLedger - " .. label .. (restoredItem and " coating missing" or " coating expired"))
+    frame.suggested = suggested
     frame.icon:SetTexture(C_Item.GetItemIconByID(item) or 134400)
     frame.nameText:SetText(addon.itemName(item))
+    frame.item, frame.weapon = item, weapon
+    addon.updateReminderAction(frame)
     frame:Show()
 end
 
@@ -104,37 +115,89 @@ local function track(slot, weapon, dt, hand, active)
     if hand.state == "poison" or hand.state == "stone" then
         hide(slot)
         state.item, state.pending = hand.item, nil
+        state.restoredItem, state.suggested = nil, nil
         state.visibleTime, state.paused = nil, nil
         state.bare, state.expired = nil, nil
         return addon.warning(hand)
     end
-    -- Require two bare reads even on login. Only an observed transition
-    -- from a known coating can trigger an expiration banner.
+    -- Require two bare reads before showing a restored or expired coating.
     if not state.pending then
         state.pending = true
         return 0
     end
     state.bare = true
     if state.item then
-        notify(slot, state.item)
-        state.item, state.visibleTime, state.expired = nil, 0, true
+        notify(slot, state.item, weapon, state.restoredItem, state.suggested)
+        state.item, state.visibleTime, state.expired = nil, 0, not state.restoredItem
     elseif state.visibleTime then
         local limit = addon.db.reminders.bannerSeconds
         if not state.paused then state.visibleTime = state.visibleTime + dt end
         if limit > 0 and state.visibleTime >= limit then
             hide(slot)
             state.visibleTime = nil
-        elseif state.paused then
-            notices[slot]:Show()
-            state.paused = nil
+        else
+            addon.updateReminderAction(notices[slot])
+            if state.paused then
+                notices[slot]:Show()
+                state.paused = nil
+            end
         end
     end
     return 0
 end
 
 local bare = {state="bare"}
+
+local function suggestions(kind)
+    local poison, stone
+    for _, family in ipairs(addon.families) do
+        if addon.db.poisons.visible[family.key] then
+            local id, _, usable = addon.bestRank(family)
+            if usable then poison = id break end
+        end
+    end
+    for _, choice in ipairs(addon.stoneChoices(kind)) do
+        if choice.usable then stone = choice.id break end
+    end
+    return poison, stone
+end
+
+local function rememberAndRestore(slot, weapon, kind, hand, active)
+    local settings = addon.db.reminders
+    local key = slot == INVSLOT_MAINHAND and "mainCoatings" or "offCoatings"
+    local saved = settings[key]
+    local poison = addon.activeCoating(hand, false)
+    local stone = addon.activeCoating(hand, true)
+    if saved and saved.weapon ~= weapon then saved = nil end
+    if not restored[slot] and active and not hand.partial then
+        local p, s
+        if saved then
+            p, s = saved.poison, saved.stone
+        elseif hand.state == "bare" and settings.missing then
+            p, s = suggestions(kind)
+            -- Bags may still be loading on the first frame.
+            if not p and not s then return end
+        end
+        restored[slot] = true
+        local function seed(index, item)
+            states[index] = {weapon=weapon, item=item, restoredItem=true, suggested=not saved}
+        end
+        if p and not poison then seed(slot, p) end
+        if s and not stone then seed((p or poison) and -slot or slot, s) end
+        if p and not poison and stone then states[-slot] = {weapon=weapon} end
+    end
+    if poison or stone then
+        if not saved then
+            saved = {weapon=weapon}
+            settings[key] = saved
+        end
+        if poison then saved.poison = poison.item end
+        if stone then saved.stone = stone.item end
+    end
+end
+
 local function poll(slot, dt)
-    local weapon = addon.weaponID(slot)
+    local weapon, kind = addon.weaponID(slot)
     local active, _, enabled = addon.remindersAllowed(slot, weapon)
     if not enabled then addon.resetReminder(slot) return 0 end
     local hand = addon.readHand(slot)
@@ -142,6 +205,8 @@ local function poll(slot, dt)
         addon.resetReminder(slot)
         return 0
     end
+    -- Let the client populate equipment and bags before choosing a startup item.
+    if dt > 0 then rememberAndRestore(slot, weapon, kind, hand, active) end
     -- Once both effects are observed, keep independent timers and banners.
     -- Negative keys are internal only and never passed to inventory APIs.
     local extra = states[-slot]

@@ -42,6 +42,12 @@ if ($monitor -notmatch 'GetInventoryItemID\("player", slot\)' -or
     $monitor -notmatch 'C_Item.GetItemCount, item, false, false, false, false') { throw 'Review inventory scope' }
 if ($source -notmatch 'local active = false' -or $source -notmatch 'local limit = 500') { throw 'Review diagnostic defaults' }
 $actions = Get-Content -LiteralPath (Join-Path $root 'Actions.lua') -Raw
+if (-not $alerts.Contains('frame.slot = math.abs(slot)') -or
+    -not $actions.Contains('actionButton(notice, notice.slot, reapply)') -or
+    -not $actions.Contains('local id = reminderItem(button.notice)') -or
+    -not $actions.Contains('weapon ~= notice.weapon') -or
+    -not $actions.Contains('addon.activeCoating(hand, rank.stone)') -or
+    $alerts -match 'SetAttribute|UseItem|:Click\(') { throw 'Review reminder click targeting' }
 if ($actions -notmatch 'SetAttribute\("target-slot", b.slot\)' -or
     $actions -notmatch 'SetAttribute\("item", "item:" \.\. id\)' -or
     $actions -notmatch 'addon.weaponID\(button.slot\) ~= button.weapon' -or

@@ -59,6 +59,13 @@ for _, bad in ipairs({-1, 0.1, "123", math.huge, 0/0}) do
     assert(not addon.prepareDatabase({schema = 1, ledger = {lifetimeCopper = bad}}))
 end
 local db = RogueLedgerDB
+db.reminders.mainCoatings = {weapon=101, poison=6947, stone=2862, extra="SENTINEL"}
+db.reminders.offCoatings = {weapon=102, poison=2862, stone=6947}
+local restored = addon.prepareDatabase(db).reminders
+assert(restored.mainCoatings.weapon == 101 and restored.mainCoatings.poison == 6947)
+assert(restored.mainCoatings.stone == 2862 and not restored.mainCoatings.extra and not restored.offCoatings)
+db.reminders.mainCoatings = {weapon="SENTINEL", poison=6947}
+assert(not addon.prepareDatabase(db).reminders.mainCoatings)
 assert(db.minimap == false and db.minimapStep == 7)
 assert(db.showOnLogin and old.showOnLogin)
 db.showOnLogin = false

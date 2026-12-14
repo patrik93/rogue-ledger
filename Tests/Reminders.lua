@@ -6,29 +6,57 @@ function UnitIsDeadOrGhost(unit) assert(unit == "player") return flags.dead end
 function IsMounted() return flags.mounted end
 function IsResting() return flags.resting end
 function InCombatLockdown() return flags.combat end
+function IsShiftKeyDown() return flags.shift end
+function IsAltKeyDown() return false end
+function IsControlKeyDown() return false end
+function SpellIsTargeting() return flags.targeting end
 local banners = {}
 local function noop() end
 local methods = {SetSize=noop, SetPoint=noop, SetFrameStrata=noop, SetColorTexture=noop,
-    SetAllPoints=noop, SetText=noop, SetTexture=noop, Hide=noop}
+    SetAllPoints=noop, SetWidth=noop, SetJustifyH=noop, SetTexture=noop, Hide=noop,
+    RegisterForClicks=noop, SetHighlightTexture=noop}
+function methods:SetText(text) self.text = text end
+function methods:SetAttribute(key, value) self.attrs[key] = value end
+function methods:SetShown(value) self.visible = value end
+function methods:IsVisible() return self.visible and self.notice.visible end
 function methods:SetScript(key, fn) self[key] = fn end
 function methods:Show() self.visible = true shown = shown + 1 end
 function methods:Hide() self.visible = false end
 function methods:SetFrameStrata() banners[#banners+1] = self end
-function CreateFrame()
-    local frame = setmetatable({}, {__index=methods})
+function CreateFrame(kind, _, parent, template)
+    if kind == "Button" then
+        assert(not flags.combat and template == "InsecureActionButtonTemplate")
+        assert(parent.slot == 16 or parent.slot == 17)
+    end
+    local frame = setmetatable({attrs={}}, {__index=methods})
     clock = clock or frame
     return frame
 end
 methods.CreateTexture, methods.CreateFontString = CreateFrame, CreateFrame
 C_Item = {GetItemIconByID=function(id) return id end, GetItemNameByID=function() return "Test" end}
-for _, file in ipairs({"Database", "Poisons", "Reminders"}) do
+local stock = {[6947]=2, [6949]=5, [12404]=4, [2862]=1}
+C_Item.GetItemCount = function(id) return stock[id] or 0 end
+C_Item.IsUsableItem = function() return true end
+for _, file in ipairs({"Database", "Poisons", "Actions", "Reminders"}) do
     assert(loadfile("RogueLedger/" .. file .. ".lua"))("RogueLedger", addon)
 end
 addon.db = addon.prepareDatabase(nil)
-addon.weaponID = function(slot) return weapons[slot] end
+addon.weaponID = function(slot) return weapons[slot], flags.kind or "sharp" end
 addon.readHand = function(slot) return hands[slot] end
 addon.setReminderBorder = function(level) border = level end
 local function tick() clock:OnUpdate(0.5) end
+local function click(index, slot, expected)
+    local b = banners[index].action
+    assert(b.attrs["target-slot"] == slot)
+    b:PreClick()
+    if expected then
+        assert(b.attrs.type == "item" and b.attrs.item == "item:" .. expected)
+    else
+        assert(not b.attrs.type and not b.attrs.item)
+    end
+    b:PostClick()
+    assert(not b.attrs.type and not b.attrs.item)
+end
 local bare = {state="bare"}
 local poison = {state="poison", item=6947, seconds=400, charges=3}
 local stone = {state="stone", item=12404, seconds=250}
@@ -44,9 +72,11 @@ local level, alert, reason = addon.reminderDisplay(16, 101, poison)
 assert(level == 2 and alert == 0 and reason == "player state unavailable")
 IsResting = originalResting
 hands[16], hands[17] = bare, bare
+stock[6947], stock[6949] = nil, nil
 addon.setReminders(true)
 tick()
 assert(shown == 0 and border == 2)
+stock[6947], stock[6949] = 2, 5
 assert(select(4, addon.reminderDisplay(16, 101, bare)) == "Missing")
 assert(addon.reminderDisplay(16, 102, bare) == 0)
 assert(addon.reminderDisplay(16, 101, {state="unknown"}) == 0)
@@ -71,6 +101,29 @@ assert(shown == 0)
 addon.db.reminders.missing = true
 tick()
 assert(shown == 2 and border == 2)
+click(1, 16, 6947)
+click(2, 17, 12404)
+for _, flag in ipairs({"combat", "shift", "targeting", "mounted"}) do
+    flags[flag] = true
+    click(1, 16, nil)
+    flags[flag] = false
+end
+weapons[16] = 999
+click(1, 16, nil)
+weapons[16] = 101
+hands[16] = poison
+click(1, 16, nil)
+hands[16] = bare
+flags.kind = "blunt"
+click(2, 17, nil)
+flags.kind = nil
+stock[6947] = 0
+click(1, 16, nil)
+addon.updateReminderAction(banners[1])
+assert(banners[1].hint.text == "Out of stock" and not banners[1].action.visible)
+stock[6947] = 2
+addon.updateReminderAction(banners[1])
+click(1, 16, 6947)
 for i=1,15 do tick() end
 assert(shown == 2 and border == 2)
 assert(banners[1].visible and banners[2].visible)
@@ -150,9 +203,54 @@ hands[16] = fresh
 tick()
 tick()
 assert(border == 0 and banners[3].visible)
+click(3, 16, 2862)
 hands[16] = stacked
+click(3, 16, nil)
 tick()
 assert(not banners[3].visible)
 addon.setReminders(false)
 assert(not clock.OnUpdate and border == 0)
+
+-- Simulate loading the addon again with no volatile frames or per-hand state.
+local function reload(saved)
+    banners, clock, shown = {}, nil, 0
+    addon.db = addon.prepareDatabase(saved)
+    assert(loadfile("RogueLedger/Reminders.lua"))("RogueLedger", addon)
+    addon.setReminders(true)
+    tick()
+    tick()
+end
+weapons[16], weapons[17] = 101, 102
+hands[16], hands[17] = stacked, stacked
+reload(nil)
+assert(shown == 0)
+local saved = addon.db
+assert(saved.reminders.mainCoatings.poison == 6947 and saved.reminders.offCoatings.stone == 2862)
+hands[16], hands[17] = bare, bare
+reload(saved)
+assert(shown == 4)
+click(1, 16, 6947)
+click(2, 16, 2862)
+click(3, 17, 6947)
+click(4, 17, 2862)
+hands[16] = poison
+tick()
+assert(not banners[1].visible and banners[2].visible)
+flags.mounted = true
+reload(addon.db)
+assert(shown == 0)
+flags.mounted = false
+tick()
+tick()
+assert(shown == 3)
+click(1, 16, 2862)
+-- The first upgrade has no remembered items. Offer available choices only.
+hands[16], hands[17] = bare, bare
+local legacy = addon.prepareDatabase(nil)
+legacy.stones.enabled = true
+reload(legacy)
+assert(shown == 4 and banners[1].suggested and banners[2].suggested)
+click(1, 16, 6949)
+click(2, 16, 12404)
+assert(not addon.db.reminders.mainCoatings)
 print("Reminder checks passed")

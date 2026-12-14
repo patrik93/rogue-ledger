@@ -12,6 +12,25 @@ local function enabled(module)
     return true
 end
 
+local function knownItem(id, catalog)
+    if type(id) ~= "number" then return nil end
+    for _, family in ipairs(catalog) do
+        for _, item in ipairs(family) do
+            if item == id then return id end
+        end
+    end
+end
+
+local function savedCoatings(record)
+    if type(record) ~= "table" then return end
+    local weapon = record.weapon
+    if type(weapon) ~= "number" or not (weapon > 0 and weapon <= 4294967295)
+        or weapon ~= math.floor(weapon) then return end
+    local poison = knownItem(record.poison, addon.families)
+    local stone = knownItem(record.stone, addon.stones)
+    if poison or stone then return {weapon=weapon, poison=poison, stone=stone} end
+end
+
 function addon.prepareDatabase(saved)
     if saved == nil then
         saved = { schema = 1, ledger = { lifetimeCopper = 0 } }
@@ -68,6 +87,8 @@ function addon.prepareDatabase(saved)
             enabled = reminders.enabled ~= false,
             missing = reminders.missing ~= false,
             bannerSeconds = bannerSeconds,
+            mainCoatings = savedCoatings(reminders.mainCoatings),
+            offCoatings = savedCoatings(reminders.offCoatings),
             main = reminders.main ~= false, off = reminders.off ~= false,
             dead = reminders.dead ~= false, mounted = reminders.mounted ~= false,
             resting = reminders.resting ~= false, combat = reminders.combat == true,
