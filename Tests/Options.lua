@@ -57,7 +57,27 @@ function addon.paintPoison(button, _, slot, rank)
 end
 addon.setPoisonDisplay(true)
 addon.toggleOptions()
-assert(#checks == 15 and checks[15].checked and addon.width == 176)
+assert(#checks == 17 and checks[15].checked and addon.width == 176)
+assert(checks[1].x < 324 and checks[6].x < 324 and checks[8].x > 324 and checks[17].x > 324)
+local icon, startup = checks[16], checks[17]
+assert(not icon.checked and startup.checked)
+function addon.setMinimapMode(enabled, open)
+    assert(open)
+    addon.db.minimap = enabled
+    if not enabled then addon.db.showOnLogin = true end
+    addon.syncDisplayOptions()
+end
+startup:SetChecked(false)
+startup:OnClick()
+assert(icon.checked and not addon.prepareDatabase(addon.db).showOnLogin)
+startup:SetChecked(true)
+startup:OnClick()
+assert(icon.checked and addon.prepareDatabase(addon.db).showOnLogin)
+startup:SetChecked(false)
+startup:OnClick()
+icon:SetChecked(false)
+icon:OnClick()
+assert(startup.checked and not addon.db.minimap)
 assert(durations["120s"].enabled == false)
 for _, seconds in ipairs({30,60,120,300,0}) do
     local button = durations[seconds == 0 and "Until reapply" or seconds .. "s"]

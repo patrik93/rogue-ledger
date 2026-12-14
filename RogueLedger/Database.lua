@@ -74,6 +74,7 @@ function addon.prepareDatabase(saved)
         },
         stones = {enabled = stones.enabled == true, strongest = stones.strongest ~= false},
         minimap = saved.minimap == true,
+        showOnLogin = saved.minimap ~= true or saved.showOnLogin ~= false,
         minimapStep = step,
         locked = saved.locked == true,
         positions = positions,

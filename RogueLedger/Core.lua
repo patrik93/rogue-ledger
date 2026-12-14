@@ -55,5 +55,5 @@ frame:SetScript("OnEvent", function(self, _, loaded)
     SlashCmdList.ROGUELEDGER = command
     addon.setLedger(db.ledger.enabled)
     addon.setPoisonDisplay(db.poisons.enabled)
-    addon.setMinimapMode(db.minimap)
+    addon.setMinimapMode(db.minimap, db.showOnLogin)
 end)

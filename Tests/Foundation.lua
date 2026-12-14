@@ -26,7 +26,10 @@ end
 local function boot()
     -- Isolate startup and saved settings from the UI.
     local addon = { toggleOptions = function() optionsOpened = true end,
-        setMinimapMode = function(enabled) assert(type(enabled) == "boolean") end,
+        setMinimapMode = function(enabled, open)
+            assert(type(enabled) == "boolean" and type(open) == "boolean")
+            assert(open == RogueLedgerDB.showOnLogin)
+        end,
         setLedger = function(enabled) assert(type(enabled) == "boolean") end,
         moneyStatus = function() return "preview" end, setPoisonDisplay = function(enabled)
         assert(type(enabled) == "boolean")
@@ -57,6 +60,12 @@ for _, bad in ipairs({-1, 0.1, "123", math.huge, 0/0}) do
 end
 local db = RogueLedgerDB
 assert(db.minimap == false and db.minimapStep == 7)
+assert(db.showOnLogin and old.showOnLogin)
+db.showOnLogin = false
+assert(addon.prepareDatabase(db).showOnLogin)
+db.minimap, db.showOnLogin = true, "SENTINEL"
+assert(addon.prepareDatabase(db).showOnLogin)
+db.minimap, db.showOnLogin = false, true
 assert(not db.stones.enabled and db.stones.strongest)
 assert(db.reminders.enabled and db.reminders.main and db.reminders.off and not db.reminders.combat)
 assert(db.reminders.missing)
@@ -75,6 +84,7 @@ assert(not invalidMode.minimap and invalidMode.minimapStep == 7)
 local invalidAngle = addon.prepareDatabase({schema = 2, ledger = {lifetimeCopper = 0}, minimapStep = 0/0})
 assert(invalidAngle.minimapStep == 7)
 db.minimap, db.minimapStep = true, 3.125
+db.showOnLogin = false
 assert(db.ledger.lifetimeCopper == 0 and db.ledger.enabled and db.poisons.enabled)
 local run = SlashCmdList.ROGUELEDGER
 run("options")
@@ -106,7 +116,7 @@ assert(#recent == 4 and recent[1] == 20 and recent[2] == 12 and recent[3] == 5 a
 assert(db.stones.enabled and not db.stones.strongest and not db.stones.extra)
 assert(not db.reminders.main and db.reminders.off and db.reminders.combat)
 assert(not db.reminders.mounted and db.reminders.dead and db.reminders.resting and not db.reminders.extra)
-assert(db.minimap and db.minimapStep == 3.125)
+assert(db.minimap and db.minimapStep == 3.125 and db.showOnLogin == false)
 assert(not db.poisons.preferred)
 assert(db.poisons.visible.Instant == false and db.poisons.visible.Deadly == true)
 assert(db.poisons.visible.unrelated == nil)

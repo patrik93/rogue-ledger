@@ -32,7 +32,7 @@ function addon.sharedPanel()
     panel:SetClampedToScreen(true)
     local bg = panel:CreateTexture(nil, "BACKGROUND")
     bg:SetAllPoints()
-    bg:SetColorTexture(0.03, 0.03, 0.045, 0.83)
+    bg:SetColorTexture(0.03, 0.03, 0.045, 0.65)
     divider = panel:CreateTexture(nil, "BORDER")
     divider:SetSize(1, 100)
     divider:SetPoint("LEFT", 176, 0)
@@ -149,7 +149,7 @@ local function createLauncher()
     return button
 end
 
-function addon.setMinimapMode(enabled)
+function addon.setMinimapMode(enabled, openPanel)
     if enabled and not Minimap then
         print("Minimap unavailable. Keeping the panel visible.")
         enabled = false
@@ -162,8 +162,10 @@ function addon.setMinimapMode(enabled)
         launcher:Hide()
     end
     addon.db.minimap = enabled
-    expanded = false
+    if not enabled then addon.db.showOnLogin = true end
+    expanded = enabled and openPanel == true
     syncVisibility()
+    if addon.syncDisplayOptions then addon.syncDisplayOptions() end
 end
 
 function addon.drag(handle)

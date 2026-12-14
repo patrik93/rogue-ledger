@@ -1,12 +1,14 @@
-# RogueLedger 0.6.9 • WoW Forever development build
+# RogueLedger 0.7.2 • WoW Forever development build
 
-Extract [RogueLedger-0.6.9-dev.zip](RogueLedger-0.6.9-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.2-dev.zip](RogueLedger-0.7.2-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
 Always visible is the default. Right-click either hand header or type `/rledger minimap` to minimize the whole panel to the Instant Poison icon on the minimap. Left-click the icon to open or hide the panel. Hold the left mouse button and drag the icon around the rim. Release to save the position. Movement is available outside combat when unlocked. Use `/rledger lock` to toggle the lock. Shift-right-click the icon or type `/rledger always` to restore the always-visible panel.
 
-Minimap mode starts collapsed at login and after a reload. The mode and icon position are saved per rogue. Confirmed income continues to count while hidden. Reopening refreshes the poisons and stock. Application remains available outside combat.
+In `/rledger options`, the left column contains poisons and stones. The right column contains reminders and **Panel visibility**. **Show panel on login and reload** defaults to on, including for existing minimap users. Uncheck it to start hidden. This enables the minimap icon so you can reopen the panel. Turning the icon off restores always-visible mode. Left-clicking the icon changes only the current session. Both preferences and the icon position are saved per rogue.
+
+Confirmed income continues to count while hidden. Reopening refreshes the poisons and stock. Application remains available outside combat.
 
 ## Coating reminders
 
