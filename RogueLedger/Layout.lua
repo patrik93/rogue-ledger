@@ -4,12 +4,20 @@ local poisonWidth, moneyWidth = 0, 0
 local launcher
 local expanded = false
 
+local coatingLevel, supplyLevel = 0, 0
 function addon.setReminderBorder(level)
+    coatingLevel = level
+    level = math.max(level, supplyLevel)
     if not launcher or launcher.warning == level then return end
     launcher.warning = level
     if level == 2 then launcher.border:SetVertexColor(1, 0.15, 0.12)
     elseif level == 1 then launcher.border:SetVertexColor(1, 0.72, 0.1)
     else launcher.border:SetVertexColor(1, 1, 1) end
+end
+
+function addon.setSupplyBorder(level)
+    supplyLevel = level
+    addon.setReminderBorder(coatingLevel)
 end
 
 local function syncVisibility()
@@ -87,6 +95,7 @@ local function launcherTip(self)
     if self.dragging then return end
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("RogueLedger")
+    if addon.supplyTip then addon.supplyTip(GameTooltip) end
     GameTooltip:AddLine(expanded and "Left-click to hide the panel" or "Left-click to open the panel")
     GameTooltip:AddLine("Right-click for options")
     GameTooltip:AddLine("Shift-right-click to keep the panel visible")
@@ -158,6 +167,7 @@ function addon.setMinimapMode(enabled, openPanel)
         if not launcher then launcher = createLauncher() end
         placeLauncher()
         launcher:Show()
+        addon.setReminderBorder(coatingLevel)
     elseif launcher then
         launcher:Hide()
     end
@@ -188,7 +198,45 @@ function addon.drag(handle)
     end)
 end
 
+local anchors = {}
+function addon.noticeAnchor(key, width, height, x, y)
+    local anchor = CreateFrame("Frame", nil, UIParent)
+    anchor:SetSize(width, height)
+    anchor:SetMovable(true)
+    anchor:SetClampedToScreen(true)
+    anchor:SetFrameStrata("HIGH")
+    local function placeAnchor()
+        local p = addon.db.positions[key]
+        anchor:ClearAllPoints()
+        anchor:SetPoint("CENTER", UIParent, "CENTER", p and p.x or x, p and p.y or y)
+    end
+    anchors[key] = placeAnchor
+    placeAnchor()
+    return anchor
+end
+
+function addon.moveNotice(handle, anchor, key)
+    handle:RegisterForDrag("LeftButton")
+    handle:SetScript("OnDragStart", function(self)
+        if addon.db.locked or InCombatLockdown() then return end
+        self.moving = true
+        anchor:StartMoving()
+    end)
+    local function stop(self)
+        if not self.moving then return end
+        self.moving = nil
+        anchor:StopMovingOrSizing()
+        local x,y = anchor:GetCenter()
+        local cx,cy = UIParent:GetCenter()
+        if x and y and cx and cy then addon.db.positions[key] = {x=x-cx, y=y-cy} end
+        anchors[key]()
+    end
+    handle:SetScript("OnDragStop", stop)
+    handle:SetScript("OnHide", stop)
+end
+
 function addon.center()
     addon.db.positions = {}
     if panel then place() end
+    for _, reset in pairs(anchors) do reset() end
 end

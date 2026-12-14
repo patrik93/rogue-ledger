@@ -2,7 +2,11 @@ $ErrorActionPreference = 'Stop'
 $root = Join-Path $PSScriptRoot '..\RogueLedger'
 $manifest = Get-Content -LiteralPath (Join-Path $root 'RogueLedger.toc')
 $files = $manifest | Where-Object { $_ -match '\.lua$' }
-if (($files -join ',') -ne 'Database.lua,Diagnostics.lua,Poisons.lua,Layout.lua,Actions.lua,Reminders.lua,Frames.lua,Receipts.lua,Ledger.lua,Money.lua,Core.lua') { throw 'Review manifest changes' }
+if (($files -join ',') -ne 'Database.lua,Diagnostics.lua,Poisons.lua,Layout.lua,Actions.lua,Reminders.lua,Restock.lua,RestockOptions.lua,Frames.lua,Receipts.lua,Ledger.lua,Money.lua,Core.lua') { throw 'Review manifest changes' }
+$supply = Get-Content -LiteralPath (Join-Path $root 'Restock.lua') -Raw
+if ($supply -match 'RegisterEvent|print\(|addon\.stage|RogueLedgerDB|GetContainer|UnitGUID|GetCursorPosition|SetAttribute|UseItem|:Click\(' -or
+    -not $supply.Contains('addon.stock(id)') -or -not $supply.Contains('GetBestMapForUnit("player")') -or
+    $supply -match 'r\.(map|zone|city|location|inventory|counts)\s*=') { throw 'Review restock privacy' }
 $alerts = Get-Content -LiteralPath (Join-Path $root 'Reminders.lua') -Raw
 if ($alerts -match 'RegisterEvent|print\(|RogueLedgerDB|addon\.stage|GetContainer|UnitGUID|PlaySound|addon\.db\.\w+\s*=' -or
     -not $alerts.Contains('UnitIsDeadOrGhost("player")') -or

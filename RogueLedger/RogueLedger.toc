@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: RogueLedger
 ## Notes: Rogue poisons, stones and per-character Pick Pocket income
-## Version: 0.7.7-dev
+## Version: 0.7.11-dev
 ## SavedVariablesPerCharacter: RogueLedgerDB
 
 Database.lua
@@ -10,6 +10,8 @@ Poisons.lua
 Layout.lua
 Actions.lua
 Reminders.lua
+Restock.lua
+RestockOptions.lua
 Frames.lua
 Receipts.lua
 Ledger.lua

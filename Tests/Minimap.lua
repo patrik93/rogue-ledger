@@ -4,7 +4,7 @@ local launcher, combat, reads = nil, false, 0
 local x, y = 340, 200
 local function noOp() end
 local methods = {
-    SetSize=noOp, SetMovable=noOp, SetClampedToScreen=noOp, ClearAllPoints=noOp,
+    SetSize=noOp, SetMovable=noOp, SetClampedToScreen=noOp, ClearAllPoints=noOp, SetVertexColor=noOp,
     SetPoint=noOp, SetAllPoints=noOp, SetColorTexture=noOp, SetWidth=noOp,
     SetTexture=noOp, SetFrameStrata=noOp, SetFrameLevel=noOp, RegisterForClicks=noOp,
     SetHighlightTexture=noOp, RegisterForDrag=noOp,

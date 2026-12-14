@@ -1,7 +1,7 @@
 local _, addon = ...
 
 -- This clock stays visible when the shared panel is collapsed.
-local clock
+local clock, stack
 local states, notices = {}, {}
 local restored = {}
 local elapsed = 0
@@ -47,8 +47,38 @@ function addon.reminderDisplay(slot, weapon, hand)
     return level, active and level or 0, reason
 end
 
+local function createStack()
+    -- Reserve room above the top row while preserving saved row offsets.
+    stack = addon.noticeAnchor("alerts", 380, 248, 0, 188)
+    local grip = CreateFrame("Button", nil, stack)
+    grip:SetSize(94, 20)
+    local bg = grip:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.06, 0.025, 0.02, 0.85)
+    local label = grip:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("CENTER")
+    label:SetText("Move frame")
+    grip:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+    addon.moveNotice(grip, stack, "alerts")
+    stack.grip = grip
+end
+
+local function setVisible(frame, visible)
+    if not frame or frame.active == visible then return end
+    frame.active = visible
+    if visible then frame:Show() else frame:Hide() end
+    local top
+    for _, row in pairs(notices) do
+        if row.active and (not top or row.offset > top.offset) then top = row end
+    end
+    local grip = stack.grip
+    grip:ClearAllPoints()
+    if top then grip:SetPoint("BOTTOM", top, "TOP", 0, 2) end
+    grip:SetShown(top ~= nil)
+end
+
 local function hide(slot)
-    if notices[slot] then notices[slot]:Hide() end
+    setVisible(notices[slot], false)
 end
 
 function addon.resetReminder(slot)
@@ -57,15 +87,35 @@ function addon.resetReminder(slot)
     hide(-slot)
 end
 
+local stoneIDs = {}
+for _, family in ipairs(addon.stones) do
+    for _, id in ipairs(family) do stoneIDs[id] = true end
+end
+local function dismissed(slot)
+    return addon.db.reminders[math.abs(slot) == INVSLOT_MAINHAND and "mainDismissed" or "offDismissed"]
+end
+
 local function notify(slot, item, weapon, restoredItem, suggested)
     local main = math.abs(slot) == INVSLOT_MAINHAND
+    local category = stoneIDs[item] and "stone" or "poison"
+    if dismissed(slot)[category] == weapon then return false end
     local frame = notices[slot]
     if not frame then
-        frame = CreateFrame("Frame", nil, UIParent)
+        if not stack then createStack() end
+        frame = CreateFrame("Frame", nil, stack)
         frame.slot = math.abs(slot)
         frame:SetFrameStrata("HIGH")
-        frame:SetSize(348, 48)
-        frame:SetPoint("CENTER", UIParent, "CENTER", 0, (main and 162 or 110) + (slot < 0 and 104 or 0))
+        frame:SetSize(380, 48)
+        frame.offset = (main and -26 or -78) + (slot < 0 and 104 or 0)
+        frame:SetPoint("CENTER", stack, "CENTER", 0, frame.offset)
+        local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+        close:SetSize(26, 26)
+        close:SetPoint("TOPRIGHT", -3, 0)
+        close:SetScript("OnClick", function()
+            dismissed(slot)[frame.category] = frame.weapon
+            if states[slot] then states[slot].visibleTime = nil end
+            hide(slot)
+        end)
         local bg = frame:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(0.06, 0.025, 0.02, 0.92)
@@ -80,17 +130,18 @@ local function notify(slot, item, weapon, restoredItem, suggested)
         frame.nameText:SetWidth(188)
         frame.nameText:SetJustifyH("LEFT")
         frame.hint = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        frame.hint:SetPoint("BOTTOMRIGHT", -10, 8)
+        frame.hint:SetPoint("BOTTOMRIGHT", -42, 8)
         notices[slot] = frame
     end
     local label = main and "Main hand" or "Off hand"
     frame.title:SetText("RogueLedger - " .. label .. (restoredItem and " coating missing" or " coating expired"))
-    frame.suggested = suggested
+    frame.suggested, frame.category = suggested, category
     frame.icon:SetTexture(C_Item.GetItemIconByID(item) or 134400)
     frame.nameText:SetText(addon.itemName(item))
     frame.item, frame.weapon = item, weapon
     addon.updateReminderAction(frame)
-    frame:Show()
+    setVisible(frame, true)
+    return true
 end
 
 local function track(slot, weapon, dt, hand, active)
@@ -127,8 +178,8 @@ local function track(slot, weapon, dt, hand, active)
     end
     state.bare = true
     if state.item then
-        notify(slot, state.item, weapon, state.restoredItem, state.suggested)
-        state.item, state.visibleTime, state.expired = nil, 0, not state.restoredItem
+        local shown = notify(slot, state.item, weapon, state.restoredItem, state.suggested)
+        state.item, state.visibleTime, state.expired = nil, shown and 0 or nil, not state.restoredItem
     elseif state.visibleTime then
         local limit = addon.db.reminders.bannerSeconds
         if not state.paused then state.visibleTime = state.visibleTime + dt end
@@ -138,7 +189,7 @@ local function track(slot, weapon, dt, hand, active)
         else
             addon.updateReminderAction(notices[slot])
             if state.paused then
-                notices[slot]:Show()
+                setVisible(notices[slot], true)
                 state.paused = nil
             end
         end
@@ -168,6 +219,8 @@ local function rememberAndRestore(slot, weapon, kind, hand, active)
     local saved = settings[key]
     local poison = addon.activeCoating(hand, false)
     local stone = addon.activeCoating(hand, true)
+    if poison then dismissed(slot).poison = nil end
+    if stone then dismissed(slot).stone = nil end
     if saved and saved.weapon ~= weapon then saved = nil end
     if not restored[slot] and active and not hand.partial then
         local p, s

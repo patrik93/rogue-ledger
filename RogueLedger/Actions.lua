@@ -166,7 +166,9 @@ function addon.updateReminderAction(notice)
     if id and not button then
         button = actionButton(notice, notice.slot, reapply)
         button.notice = notice
-        button:SetAllPoints(notice)
+        -- Keep the close button outside the application area.
+        button:SetPoint("TOPLEFT", notice, "TOPLEFT")
+        button:SetPoint("BOTTOMRIGHT", notice, "BOTTOMRIGHT", -32, 0)
         button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
         notice.action = button
     end

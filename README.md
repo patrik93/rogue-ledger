@@ -1,6 +1,6 @@
-# RogueLedger 0.7.7 • WoW Forever development build
+# RogueLedger 0.7.11 • WoW Forever development build
 
-Extract [RogueLedger-0.7.7-dev.zip](RogueLedger-0.7.7-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.11-dev.zip](RogueLedger-0.7.11-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
@@ -10,9 +10,21 @@ In `/rledger options`, the left column contains poisons and stones. The right co
 
 Confirmed income continues to count while hidden. Reopening refreshes the poisons and stock. Application remains available outside combat.
 
+## Restock reminders
+
+Open `/rledger options` and choose **Restock reminders**. Recent tracks poisons seen on either hand in the last seven days. The first upgrade uses your last remembered poisons as a starting point. **Visible** follows the panel filters. Gray checks in both automatic modes show which poisons are tracked. Choose **Manual** to edit your own list. Switching modes preserves those choices.
+
+The default warning covers the six capitals. Allow about 10 seconds after arrival or 15 seconds after login, plus two location checks. Turn off **Capital cities only** to include other resting areas. Combat and death pause reminders. Drag the restock notification by its title. Drag either options page by its title or an empty area.
+
+- A single 30-second list shows usable bag quantities against your target (20). Yellow means five or fewer and red means two or fewer. Set individual low thresholds with the controls beside each poison. Reduce a threshold to Auto to use the shared value. The target is a shopping guide. A row clears above its low threshold.
+- **Snooze** repeats the check after five minutes by default. **Dismiss this visit** silences reminders through reload and departure. Ignoring the list leaves the minimap warning in place when the icon is enabled. A new shortage can reopen the list. Leaving with critically low stock triggers one eight-second warning even during snooze.
+- The minimap uses the more severe of the coating and stock warnings. Hover over the icon for quantities. Optional settings include sound, highest usable carried rank only, standard sharpening stones and weightstones. Elemental stones are excluded from stock counts.
+
 ## Coating reminders
 
-Left-click anywhere on an expiration banner marked **Reapply** to use the expired poison rank or stone tier on the named hand outside combat. This works even with the panel collapsed. Visibility filters do not change the item. The two Elemental Stone variants are equivalent. If the item runs out, the banner shows **Out of stock**. Choose another rank from the panel if needed. The banner stays until the game reports the coating, the timer runs out or normal suppression takes effect.
+Click **X** on one banner to dismiss that coating for the indicated hand and weapon across reloads. Seeing that type applied again re-arms it. Drag **Move frame** above the top visible reminder to move the stack together outside combat. Both positions are saved per character. Use `/rledger lock` to toggle movement and `/rledger center` to reset the panel and alert positions.
+
+Left-click the icon or text on an expiration banner marked **Reapply** to use the expired poison rank or stone tier on the named hand outside combat. This works even with the panel collapsed. Visibility filters do not change the item. The two Elemental Stone variants are equivalent. If the item runs out, the banner shows **Out of stock**. Choose another rank from the panel if needed.
 
 Choose **Expiration banner duration** in `/rledger options`. The choices are 30s, 60s, **120s** (default), 300s and **Until reapply**. When both a poison and a stone are detected on a hand, each has its own expiration banner. Reapplying that effect clears its banner. Temporary mutes pause visible time. Changing the duration also affects banners still active.
 

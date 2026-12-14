@@ -14,7 +14,12 @@ local banners = {}
 local function noop() end
 local methods = {SetSize=noop, SetPoint=noop, SetFrameStrata=noop, SetColorTexture=noop,
     SetAllPoints=noop, SetWidth=noop, SetJustifyH=noop, SetTexture=noop, Hide=noop,
-    RegisterForClicks=noop, SetHighlightTexture=noop}
+    RegisterForClicks=noop, SetHighlightTexture=noop, RegisterForDrag=noop,
+    SetMovable=noop, SetClampedToScreen=noop, ClearAllPoints=noop,
+    StartMoving=noop, StopMovingOrSizing=noop}
+UIParent = {GetCenter=function() return 100,100 end}
+function methods:GetCenter() return 120,140 end
+function methods:SetPoint(_, relative) self.relative = relative end
 function methods:SetText(text) self.text = text end
 function methods:SetAttribute(key, value) self.attrs[key] = value end
 function methods:SetShown(value) self.visible = value end
@@ -22,13 +27,15 @@ function methods:IsVisible() return self.visible and self.notice.visible end
 function methods:SetScript(key, fn) self[key] = fn end
 function methods:Show() self.visible = true shown = shown + 1 end
 function methods:Hide() self.visible = false end
-function methods:SetFrameStrata() banners[#banners+1] = self end
+function methods:SetFrameStrata() if self.slot then banners[#banners+1] = self end end
 function CreateFrame(kind, _, parent, template)
-    if kind == "Button" then
+    if kind == "Button" and template == "InsecureActionButtonTemplate" then
         assert(not flags.combat and template == "InsecureActionButtonTemplate")
         assert(parent.slot == 16 or parent.slot == 17)
     end
     local frame = setmetatable({attrs={}}, {__index=methods})
+    if template == "UIPanelCloseButton" then parent.close = frame end
+    if kind == "Frame" then frame.parent = parent end
     clock = clock or frame
     return frame
 end
@@ -37,7 +44,7 @@ C_Item = {GetItemIconByID=function(id) return id end, GetItemNameByID=function()
 local stock = {[6947]=2, [6949]=5, [12404]=4, [2862]=1}
 C_Item.GetItemCount = function(id) return stock[id] or 0 end
 C_Item.IsUsableItem = function() return true end
-for _, file in ipairs({"Database", "Poisons", "Actions", "Reminders"}) do
+for _, file in ipairs({"Database", "Poisons", "Layout", "Actions", "Reminders"}) do
     assert(loadfile("RogueLedger/" .. file .. ".lua"))("RogueLedger", addon)
 end
 addon.db = addon.prepareDatabase(nil)
@@ -233,6 +240,32 @@ click(1, 16, 6947)
 click(2, 16, 2862)
 click(3, 17, 6947)
 click(4, 17, 2862)
+local grip = banners[1].parent.grip
+assert(grip.visible and grip.relative == banners[2])
+grip:OnDragStart()
+grip:OnDragStop()
+stock[6947] = 0
+tick()
+banners[1].close:OnClick()
+tick()
+assert(not banners[1].visible and banners[2].visible and banners[3].visible)
+assert(grip.relative == banners[2])
+flags.mounted = true
+tick()
+assert(not grip.visible)
+flags.mounted = false
+tick()
+assert(grip.visible and grip.relative == banners[2])
+reload(addon.db)
+assert(shown == 3 and addon.db.positions.alerts.x == 20 and addon.db.positions.alerts.y == 40)
+assert(addon.db.reminders.mainDismissed.poison == 101)
+stock[6947] = 2
+hands[16] = stacked
+tick()
+assert(not addon.db.reminders.mainDismissed.poison)
+hands[16] = bare
+reload(addon.db)
+assert(shown == 4)
 hands[16] = poison
 tick()
 assert(not banners[1].visible and banners[2].visible)
@@ -253,4 +286,10 @@ assert(shown == 4 and banners[1].suggested and banners[2].suggested)
 click(1, 16, 6949)
 click(2, 16, 12404)
 assert(not addon.db.reminders.mainCoatings)
+grip = banners[1].parent.grip
+for _, index in ipairs({2,4,1,3}) do
+    assert(grip.visible and grip.relative == banners[index])
+    banners[index].close:OnClick()
+end
+assert(not grip.visible)
 print("Reminder checks passed")

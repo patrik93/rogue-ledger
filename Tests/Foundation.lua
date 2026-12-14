@@ -25,7 +25,7 @@ end
 
 local function boot()
     -- Isolate startup and saved settings from the UI.
-    local addon = { toggleOptions = function() optionsOpened = true end,
+    local addon = { startRestock = function() end, toggleOptions = function() optionsOpened = true end,
         setMinimapMode = function(enabled, open)
             assert(type(enabled) == "boolean" and type(open) == "boolean")
             assert(open == RogueLedgerDB.showOnLogin)
