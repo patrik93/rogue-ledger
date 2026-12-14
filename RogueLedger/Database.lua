@@ -1,5 +1,8 @@
 local _, addon = ...
 
+-- Zero keeps the banner until the hand is coated again.
+addon.bannerDurations = {30, 60, 120, 300, 0}
+
 -- Rebuild the allowlist on every load, including upgrades from schema 1.
 local function enabled(module)
     if type(module) == "table" and type(module.enabled) == "boolean" then
@@ -43,11 +46,16 @@ function addon.prepareDatabase(saved)
     end
     local stones = type(saved.stones) == "table" and saved.stones or {}
     local reminders = type(saved.reminders) == "table" and saved.reminders or {}
+    local bannerSeconds = 120
+    for _, seconds in ipairs(addon.bannerDurations) do
+        if reminders.bannerSeconds == seconds then bannerSeconds = seconds end
+    end
     return {
         schema = 2,
         reminders = {
             enabled = reminders.enabled ~= false,
             missing = reminders.missing ~= false,
+            bannerSeconds = bannerSeconds,
             main = reminders.main ~= false, off = reminders.off ~= false,
             dead = reminders.dead ~= false, mounted = reminders.mounted ~= false,
             resting = reminders.resting ~= false, combat = reminders.combat == true,

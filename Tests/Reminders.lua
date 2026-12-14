@@ -6,11 +6,14 @@ function UnitIsDeadOrGhost(unit) assert(unit == "player") return flags.dead end
 function IsMounted() return flags.mounted end
 function IsResting() return flags.resting end
 function InCombatLockdown() return flags.combat end
+local banners = {}
 local function noop() end
 local methods = {SetSize=noop, SetPoint=noop, SetFrameStrata=noop, SetColorTexture=noop,
     SetAllPoints=noop, SetText=noop, SetTexture=noop, Hide=noop}
 function methods:SetScript(key, fn) self[key] = fn end
-function methods:Show() shown = shown + 1 end
+function methods:Show() self.visible = true shown = shown + 1 end
+function methods:Hide() self.visible = false end
+function methods:SetFrameStrata() banners[#banners+1] = self end
 function CreateFrame()
     local frame = setmetatable({}, {__index=methods})
     clock = clock or frame
@@ -70,6 +73,11 @@ tick()
 assert(shown == 2 and border == 2)
 for i=1,15 do tick() end
 assert(shown == 2 and border == 2)
+assert(banners[1].visible and banners[2].visible)
+clock:OnUpdate(112)
+assert(banners[1].visible and banners[2].visible)
+tick()
+assert(not banners[1].visible and not banners[2].visible)
 assert(select(4, addon.reminderDisplay(17, 102, bare)) == "Expired")
 assert(addon.reminderDisplay(17, 102, stone) == 1)
 addon.db.reminders.missing = false
@@ -101,6 +109,37 @@ addon.db.reminders.main = false
 hands[16] = poison
 tick()
 assert(border == 0)
+addon.db.reminders.main = true
+for _, seconds in ipairs({30,60,300,0}) do
+    addon.db.reminders.bannerSeconds = seconds
+    hands[16], hands[17] = poison, stone
+    tick()
+    hands[16], hands[17] = bare, bare
+    tick()
+    tick()
+    assert(banners[1].visible and banners[2].visible)
+    hands[16] = stone
+    tick()
+    assert(not banners[1].visible and banners[2].visible)
+    flags.mounted = true
+    tick()
+    assert(not banners[2].visible)
+    clock:OnUpdate(600)
+    flags.mounted = false
+    tick()
+    assert(banners[2].visible)
+    if seconds > 0 then
+        clock:OnUpdate(seconds - 1)
+        assert(banners[2].visible)
+        tick()
+    else
+        clock:OnUpdate(3600)
+        assert(banners[2].visible)
+        hands[17] = poison
+        tick()
+    end
+    assert(not banners[2].visible)
+end
 addon.setReminders(false)
 assert(not clock.OnUpdate and border == 0)
 print("Reminder checks passed")

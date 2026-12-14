@@ -1,6 +1,7 @@
 -- Synthetic UI controls. Verify all 32 combinations against both hands.
 local addon = {}
 local checks, rows, all = {}, {}
+local durations = {}
 INVSLOT_MAINHAND, INVSLOT_OFFHAND = 16, 17
 UIParent = {}
 GameTooltip = {IsOwned = function() return false end}
@@ -17,7 +18,12 @@ function methods:SetPoint(_, x) self.x = x end
 function methods:SetShown(value) self.shown = value end
 function methods:Show() self.shown = true end
 function methods:IsShown() return self.shown end
-function methods:SetText(text) self.text = text if text == "All poisons" then all = self end end
+function methods:SetText(text)
+    self.text = text
+    if text == "All poisons" then all = self end
+    if text == "Until reapply" or text:match("^%d+s$") then durations[text] = self end
+end
+function methods:SetEnabled(enabled) self.enabled = enabled end
 function methods:SetTextColor(r,g,b) self.green = g end
 function methods:SetChecked(value) self.checked = value end
 function methods:GetChecked() return self.checked end
@@ -52,6 +58,13 @@ end
 addon.setPoisonDisplay(true)
 addon.toggleOptions()
 assert(#checks == 15 and checks[15].checked and addon.width == 176)
+assert(durations["120s"].enabled == false)
+for _, seconds in ipairs({30,60,120,300,0}) do
+    local button = durations[seconds == 0 and "Until reapply" or seconds .. "s"]
+    button:OnClick()
+    assert(addon.db.reminders.bannerSeconds == seconds and button.enabled == false)
+    assert(addon.prepareDatabase(addon.db).reminders.bannerSeconds == seconds)
+end
 assert(checks[8].checked and checks[13].checked and not checks[14].checked)
 checks[14]:SetChecked(true)
 checks[14]:OnClick()

@@ -71,7 +71,7 @@ local function notify(slot, item)
         frame.icon:SetPoint("LEFT", 6, 0)
         local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         title:SetPoint("TOPLEFT", 50, -8)
-        title:SetText(main and "Main hand coating expired" or "Off hand coating expired")
+        title:SetText(main and "RogueLedger - Main hand coating expired" or "RogueLedger - Off hand coating expired")
         frame.nameText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         frame.nameText:SetPoint("BOTTOMLEFT", 50, 8)
         notices[slot] = frame
@@ -83,12 +83,21 @@ end
 
 local function poll(slot, dt)
     local weapon = addon.weaponID(slot)
-    if not addon.remindersAllowed(slot, weapon) then
+    local active, _, enabled = addon.remindersAllowed(slot, weapon)
+    local state = states[slot]
+    if not active then
+        -- Pause an existing banner during a temporary mute. A new coating
+        -- applied while muted must still dismiss it.
+        if enabled and state and state.weapon == weapon and state.visibleTime
+            and addon.readHand(slot).state == "bare" then
+            hide(slot)
+            state.paused = true
+            return 0
+        end
         addon.resetReminder(slot)
         return 0
     end
     local hand = addon.readHand(slot)
-    local state = states[slot]
     if not state or state.weapon ~= weapon then
         hide(slot)
         state = {weapon = weapon}
@@ -96,7 +105,8 @@ local function poll(slot, dt)
     end
     if hand.state == "poison" or hand.state == "stone" then
         hide(slot)
-        state.item, state.pending, state.remaining = hand.item, nil, nil
+        state.item, state.pending = hand.item, nil
+        state.visibleTime, state.paused = nil, nil
         state.bare, state.expired = nil, nil
         return addon.warning(hand)
     elseif hand.state ~= "bare" then
@@ -112,12 +122,16 @@ local function poll(slot, dt)
     state.bare = true
     if state.item then
         notify(slot, state.item)
-        state.item, state.remaining, state.expired = nil, 5, true
-    elseif state.remaining then
-        state.remaining = state.remaining - dt
-        if state.remaining <= 0 then
+        state.item, state.visibleTime, state.expired = nil, 0, true
+    elseif state.visibleTime then
+        local limit = addon.db.reminders.bannerSeconds
+        if not state.paused then state.visibleTime = state.visibleTime + dt end
+        if limit > 0 and state.visibleTime >= limit then
             hide(slot)
-            state.remaining = nil
+            state.visibleTime = nil
+        elseif state.paused then
+            notices[slot]:Show()
+            state.paused = nil
         end
     end
     return missingLabel(slot, weapon) and 2 or 0
@@ -138,7 +152,7 @@ function addon.setReminders(enabled)
     clock:SetScript("OnUpdate", active and update or nil)
     elapsed = 0
     if active then
-        update(nil, 0.5)
+        addon.setReminderBorder(math.max(poll(INVSLOT_MAINHAND, 0), poll(INVSLOT_OFFHAND, 0)))
     else
         addon.resetReminder(INVSLOT_MAINHAND)
         addon.resetReminder(INVSLOT_OFFHAND)

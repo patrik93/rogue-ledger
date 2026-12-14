@@ -205,8 +205,8 @@ local options
 
 local function buildOptions()
     local window = CreateFrame("Frame", nil, UIParent)
-    window:SetSize(324, 642)
-    window:SetPoint("CENTER", UIParent, "CENTER", 0, 60)
+    window:SetSize(324, 694)
+    window:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
     window:EnableMouse(true)
@@ -300,6 +300,26 @@ local function buildOptions()
     toggle(reminders, "resting", "Resting", -528, 14, 116)
     toggle(reminders, "combat", "In combat", -528, 166, 116)
     toggle(reminders, "missing", "Highlight missing or expired coatings", -556)
+    local duration = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    duration:SetPoint("TOPLEFT", 16, -590)
+    local choices = {}
+    local function selectDuration(seconds)
+        reminders.bannerSeconds = seconds
+        duration:SetText("Expiration banner duration  |cffffffff" ..
+            (seconds == 0 and "Until reapply" or seconds .. "s") .. "|r")
+        for value, button in pairs(choices) do
+            button:SetEnabled(value ~= seconds)
+        end
+    end
+    for i, seconds in ipairs(addon.bannerDurations) do
+        local button = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+        button:SetSize(seconds == 0 and 100 or 44, 25)
+        button:SetPoint("TOPLEFT", 16 + (i-1)*48, -607)
+        button:SetText(seconds == 0 and "Until reapply" or seconds .. "s")
+        button:SetScript("OnClick", function() selectDuration(seconds) end)
+        choices[seconds] = button
+    end
+    selectDuration(reminders.bannerSeconds)
     local all = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
     all:SetSize(112, 25)
     all:SetPoint("BOTTOMLEFT", 14, 14)

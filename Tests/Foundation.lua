@@ -60,6 +60,11 @@ assert(db.minimap == false and db.minimapStep == 7)
 assert(not db.stones.enabled and db.stones.strongest)
 assert(db.reminders.enabled and db.reminders.main and db.reminders.off and not db.reminders.combat)
 assert(db.reminders.missing)
+assert(db.reminders.bannerSeconds == 120)
+for _, invalid in ipairs({-1, 5, 600, "30", true, {}}) do
+    db.reminders.bannerSeconds = invalid
+    assert(addon.prepareDatabase(db).reminders.bannerSeconds == 120)
+end
 db.reminders.missing = false
 assert(not addon.prepareDatabase(db).reminders.missing)
 db.reminders = {main = false, mounted = false, combat = true, off = "SENTINEL", extra = true}

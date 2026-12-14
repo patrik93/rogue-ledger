@@ -1,6 +1,6 @@
-# RogueLedger 0.6.4 • WoW Forever development build
+# RogueLedger 0.6.5 • WoW Forever development build
 
-Extract [RogueLedger-0.6.4-dev.zip](RogueLedger-0.6.4-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.6.5-dev.zip](RogueLedger-0.6.5-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
@@ -10,13 +10,15 @@ Minimap mode starts collapsed at login and after a reload. The mode and icon pos
 
 ## Coating reminders
 
-**Highlight missing or expired coatings** starts enabled under `/rledger options`. After two bare readings on an eligible hand the header shows **Missing** in red and the minimap border turns red. If RogueLedger saw the coating disappear, it shows **Expired** even after the banner fades. Applying a coating clears that hand's warning. Reloading, swapping equipment or muting clears this history, so a still-bare hand returns as **Missing** when checks resume.
+Choose **Expiration banner duration** in `/rledger options`. The choices are 30s, 60s, **120s** (default), 300s and **Until reapply**. Each hand has its own banner. Applying a poison or stone clears that hand's banner immediately. Temporary mutes pause visible time. Changing the duration also affects banners still active.
+
+**Highlight missing or expired coatings** starts enabled. After two bare readings on an eligible hand the header shows **Missing** in red and the minimap border turns red. If RogueLedger saw the coating disappear, it shows **Expired** even after the banner times out. Reloading, changing weapons or disabling reminders clears active banners. The duration preference is saved per character.
 
 If the timer shows `--:--` during an active coating, enable `/rledger debug`, then use `/rledger probe` to compare the inventory slot and weapon readings. The weapon reading is used as a fallback when the inventory slot reports no enchant. Toggle debug off again to clear the history.
 
 Open `/rledger options` to configure visual reminders per hand. The timer and minimap border turn amber at five minutes or ten poison charges, then red at one minute or three charges. When alerts are active, the hand header also lights up and a red timer shows an exclamation mark. The minimap uses the more urgent hand. Collapsing the panel keeps reminders running.
 
-When a tracked poison or stone disappears from the same equipped item, two consecutive bare readings trigger one five-second banner with the hand, item name and in-game icon. Manual removal can look like expiration. Equipping an uncoated item or logging in with bare hands produces no alert.
+When a tracked poison or stone disappears from the same equipped item, two consecutive bare readings trigger a RogueLedger banner with the hand, item name and in-game icon. Manual removal can look like expiration. Equipping an uncoated item or logging in with bare hands produces no expiration banner.
 
 Fishing poles, empty slots and incompatible equipment are always ignored. Death or ghost form, mounting and resting mute reminders by default. Combat muting is optional. Suppression discards missed alerts. Timer colors stay visible while alerts are muted. Hover over the hand label or use `/rledger reminders` to see the timer and any mute reason for each hand. No sounds or automatic panel opening.
 
