@@ -1,6 +1,6 @@
-# RogueLedger 0.7.11 • WoW Forever development build
+# RogueLedger 0.7.12 • WoW Forever development build
 
-Extract [RogueLedger-0.7.11-dev.zip](RogueLedger-0.7.11-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.12-dev.zip](RogueLedger-0.7.12-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
@@ -19,6 +19,8 @@ The default warning covers the six capitals. Allow about 10 seconds after arriva
 - A single 30-second list shows usable bag quantities against your target (20). Yellow means five or fewer and red means two or fewer. Set individual low thresholds with the controls beside each poison. Reduce a threshold to Auto to use the shared value. The target is a shopping guide. A row clears above its low threshold.
 - **Snooze** repeats the check after five minutes by default. **Dismiss this visit** silences reminders through reload and departure. Ignoring the list leaves the minimap warning in place when the icon is enabled. A new shortage can reopen the list. Leaving with critically low stock triggers one eight-second warning even during snooze.
 - The minimap uses the more severe of the coating and stock warnings. Hover over the icon for quantities. Optional settings include sound, highest usable carried rank only, standard sharpening stones and weightstones. Elemental stones are excluded from stock counts.
+
+**Flash Powder** appears once you know Vanish. **Blinding Powder** appears once you know Blind. Each has a separate checkbox at the bottom of Restock reminders, enabled by default when learned. Both use the shared stock thresholds and count carried powder in every poison tracking mode.
 
 ## Coating reminders
 

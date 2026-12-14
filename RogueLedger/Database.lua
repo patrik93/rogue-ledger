@@ -53,6 +53,7 @@ local function restockSettings(raw)
     local settings = {
         enabled=r.enabled ~= false, cities=r.cities ~= false, departure=r.departure ~= false,
         sound=r.sound == true, highest=r.highest == true, sharp=r.sharp == true, blunt=r.blunt == true,
+        flash=r.flash ~= false, blinding=r.blinding ~= false,
         mode=(r.mode == "Manual" or r.mode == "Visible") and r.mode or "Recent",
         low=low, critical=integer(r.critical, 0, low, math.min(low, 2)),
         target=integer(r.target, low, 200, math.max(low, 20)),
@@ -66,7 +67,7 @@ local function restockSettings(raw)
         settings.limits[k] = integer(type(r.limits) == "table" and r.limits[k], 1, settings.target)
         if type(r.quiet) == "table" and r.quiet[k] == true then settings.quiet[k] = true end
     end
-    for _, k in ipairs({"sharp","blunt"}) do
+    for _, k in ipairs({"sharp","blunt","flash","blinding"}) do
         if type(r.quiet) == "table" and r.quiet[k] == true then settings.quiet[k] = true end
     end
     return settings

@@ -60,10 +60,32 @@ function addon.tracksPoison(key, now)
     return r.used[key] ~= nil and now-r.used[key] <= 604800
 end
 
+local function known(id)
+    local check = (C_SpellBook and C_SpellBook.IsSpellKnown) or IsPlayerSpell or IsSpellKnown
+    if not check then return false end
+    local ok, value = pcall(check, id)
+    return ok and (not issecretvalue or not issecretvalue(value)) and value == true
+end
+
+function addon.knowsVanish()
+    return known(1856) or known(1857)
+end
+
+function addon.knowsBlind()
+    return known(2094)
+end
+
 local function scan(r, now)
     local rows, level, valid = {}, 0, true
     local function add(key, name, ids)
-        local count, icon = quantity(ids, r.highest)
+        local count, icon
+        if type(ids) == "number" then
+            -- Reagents have no use action. Count them directly, including zero.
+            count, icon = addon.stock(ids), ids
+            if count == nil then return end
+        else
+            count, icon = quantity(ids, r.highest)
+        end
         if count == nil then valid = false return end
         if count > (r.limits[key] or r.low) then return end
         local critical = count <= r.critical
@@ -81,6 +103,8 @@ local function scan(r, now)
     end
     if r.sharp then add("sharp", "Sharpening stones", stones.sharp) end
     if r.blunt then add("blunt", "Weightstones", stones.blunt) end
+    if r.flash and addon.knowsVanish() then add("flash", "Flash Powder (Vanish)", 5140) end
+    if r.blinding and addon.knowsBlind() then add("blinding", "Blinding Powder (Blind)", 5530) end
     if valid then return rows, level end
 end
 
@@ -103,7 +127,7 @@ local function makePopup(r)
     f.title = handle:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     f.title:SetPoint("CENTER")
     f.lines = {}
-    for i=1,7 do
+    for i=1,#addon.families+4 do
         local line = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         line:SetPoint("TOPLEFT", 16, -32-(i-1)*24)
         f.lines[i] = line
@@ -136,7 +160,7 @@ local function draw(r, leaving, announce)
             popup.lines[n]:SetText(row.text)
         end
     end
-    for i=n+1,7 do popup.lines[i]:SetText("") end
+    for i=n+1,#popup.lines do popup.lines[i]:SetText("") end
     popup:SetHeight(76+n*24)
     popup.snooze:SetShown(not leaving)
     popup.snooze:SetText("Snooze " .. r.minutes .. " min")

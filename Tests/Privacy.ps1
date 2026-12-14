@@ -4,6 +4,11 @@ $manifest = Get-Content -LiteralPath (Join-Path $root 'RogueLedger.toc')
 $files = $manifest | Where-Object { $_ -match '\.lua$' }
 if (($files -join ',') -ne 'Database.lua,Diagnostics.lua,Poisons.lua,Layout.lua,Actions.lua,Reminders.lua,Restock.lua,RestockOptions.lua,Frames.lua,Receipts.lua,Ledger.lua,Money.lua,Core.lua') { throw 'Review manifest changes' }
 $supply = Get-Content -LiteralPath (Join-Path $root 'Restock.lua') -Raw
+if (-not $supply.Contains('if r.flash and addon.knowsVanish() then add("flash", "Flash Powder (Vanish)", 5140) end') -or
+    -not $supply.Contains('if r.blinding and addon.knowsBlind() then add("blinding", "Blinding Powder (Blind)", 5530) end') -or
+    -not $supply.Contains('return known(1856) or known(1857)') -or
+    -not $supply.Contains('return known(2094)') -or
+    $supply -match 'GetSpellBookItem|GetNumSpellBook|GetSpellBookSkillLine') { throw 'Review reagent and learned spell scope' }
 if ($supply -match 'RegisterEvent|print\(|addon\.stage|RogueLedgerDB|GetContainer|UnitGUID|GetCursorPosition|SetAttribute|UseItem|:Click\(' -or
     -not $supply.Contains('addon.stock(id)') -or -not $supply.Contains('GetBestMapForUnit("player")') -or
     $supply -match 'r\.(map|zone|city|location|inventory|counts)\s*=') { throw 'Review restock privacy' }

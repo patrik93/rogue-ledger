@@ -2,6 +2,11 @@
 local now, map, combat, resting = 2000000, 1453, false, false
 local addon, clock, popup, border, clicks = {}, nil, nil, nil, {}
 local inventory = {[6947]=1,[6949]=1}
+local learned = {}
+C_SpellBook = {IsSpellKnown=function(id)
+    assert(id==1856 or id==1857 or id==2094)
+    return learned[id] == true
+end}
 INVSLOT_MAINHAND, INVSLOT_OFFHAND = 16,17
 function GetServerTime() return now end
 function GetRealZoneText() return "Test" end
@@ -9,8 +14,13 @@ function IsResting() return resting end
 function UnitIsDeadOrGhost() return false end
 function InCombatLockdown() return combat end
 C_Map = {GetBestMapForUnit=function(unit) assert(unit=="player") return map end}
-C_Item = {GetItemCount=function(id) return inventory[id] or 0 end,
-    IsUsableItem=function() return true end, GetItemIconByID=function(id) return id end}
+C_Item = {GetItemCount=function(id)
+        if id==5140 then assert(learned[1856] or learned[1857]) end
+        if id==5530 then assert(learned[2094]) end
+        return inventory[id] or 0
+    end,
+    IsUsableItem=function(id) assert(id~=5140 and id~=5530) return true end,
+    GetItemIconByID=function(id) return id end}
 local function noop() end
 local boxes = {}
 local methods = {SetSize=noop,SetColorTexture=noop,SetPoint=noop,SetHeight=noop,SetAllPoints=noop,
@@ -157,4 +167,35 @@ assert(not r.extra and not r.used.secret and not r.selected.secret and not r.qui
 assert(not r.limits.secret and not r.snooze and not addon.db.positions.alerts.secret)
 local d=addon.db.reminders.mainDismissed
 assert(not d.poison and d.stone==101 and not d.secret)
+assert(r.flash and r.blinding)
+r.mode,r.sharp,r.blunt="Manual",false,false
+r.selected.Deadly=false
+addon.resetRestock()
+wait(18)
+assert(not popup and border==0)
+learned[1857]=true
+wait(1)
+assert(popup.shown and popup.lines[1].text:find("Flash Powder",1,true))
+assert(popup.lines[2].text=="" and border==2)
+learned[1857],learned[2094]=nil,true
+inventory[5530]=4
+wait(1)
+assert(popup.lines[1].text:find("Blinding Powder",1,true) and border==1)
+assert(popup.lines[2].text=="")
+learned[1856]=true
+wait(1)
+assert(popup.lines[2].text:find("Blinding Powder",1,true))
+inventory[5140],inventory[5530]=10,10
+wait(1)
+assert(not popup.shown and border==0)
+r.mode,r.sharp,r.blunt="Visible",true,true
+for _,family in ipairs(addon.families) do addon.db.poisons.visible[family.key]=true end
+inventory={}
+wait(1)
+assert(popup.lines[9].text:find("Blinding Powder",1,true))
+r.flash,r.blinding=false,false
+wait(1)
+assert(popup.lines[8].text=="" and popup.lines[9].text=="")
+r=reload(addon.db)
+assert(not r.flash and not r.blinding)
 print("Restock checks passed")

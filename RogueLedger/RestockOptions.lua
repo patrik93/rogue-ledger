@@ -137,17 +137,24 @@ function addon.openRestockOptions(window)
         step(r.limits,family.key,528,y,zero,target)
     end
     label("Auto uses the shared low threshold.\nTurn off cities only to include resting areas.",340,362,"GameFontNormalSmall")
+    local flash = check(r,"flash","Flash Powder (Vanish)",132,412,158)
+    local blinding = check(r,"blinding","Blinding Powder (Blind)",328,412,164)
+    local function refreshPowders()
+        flash:SetShown(addon.knowsVanish())
+        blinding:SetShown(addon.knowsBlind())
+    end
+    values[#values+1] = refreshPowders
     button("Back",16,414,100,function() page:Hide() end)
     button("Done",532,414,100,function() window:Hide() end)
     window:SetScript("OnHide",function() page:Hide() end)
     page:SetScript("OnShow",sync)
     local elapsed = 0
     page:SetScript("OnUpdate",function(_,dt)
-        if r.mode ~= "Recent" then return end
         elapsed = elapsed + dt
         if elapsed >= 1 then
             elapsed = 0
-            refreshTracking()
+            refreshPowders()
+            if r.mode == "Recent" then refreshTracking() end
         end
     end)
     sync()
