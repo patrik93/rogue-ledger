@@ -2,6 +2,7 @@
 local addon = {}
 local checks, rows, all = {}, {}
 local durations = {}
+local optionsStrata, optionsLevel
 INVSLOT_MAINHAND, INVSLOT_OFFHAND = 16, 17
 UIParent = {}
 GameTooltip = {IsOwned = function() return false end}
@@ -15,6 +16,9 @@ for _, key in ipairs({"SetSize", "SetWidth", "SetFrameStrata", "SetClampedToScre
     methods[key] = noop
 end
 function methods:SetScript(key, fn) self[key] = fn end
+function methods:SetFrameStrata(strata) optionsStrata = strata end
+function methods:GetFrameLevel() return 1 end
+function methods:SetFrameLevel(level) optionsLevel = level end
 function methods:SetPoint(_, x) self.x = x end
 function methods:SetShown(value) self.shown = value end
 function methods:Show() self.shown = true end
@@ -58,6 +62,7 @@ function addon.paintPoison(button, _, slot, rank)
 end
 addon.setPoisonDisplay(true)
 addon.toggleOptions()
+assert(optionsStrata == "LOW" and optionsLevel == 11)
 assert(#checks == 18 and checks[15].checked and checks[18].checked and addon.width == 176)
 assert(checks[1].x < 324 and checks[6].x < 324 and checks[8].x > 324 and checks[17].x > 324)
 local icon, startup = checks[16], checks[17]

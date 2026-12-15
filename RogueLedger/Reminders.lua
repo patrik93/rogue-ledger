@@ -104,7 +104,7 @@ local function notice(key, offset, slot, onDismiss)
         if not stack then createStack() end
         frame = CreateFrame("Frame", nil, stack)
         frame.slot = slot
-        frame:SetFrameStrata("HIGH")
+        frame:SetFrameStrata("LOW")
         frame:SetSize(380, 48)
         frame.offset = offset
         frame:SetPoint("CENTER", stack, "CENTER", 0, frame.offset)

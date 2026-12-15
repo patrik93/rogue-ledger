@@ -36,6 +36,7 @@ end
 function addon.sharedPanel()
     if panel then return panel end
     panel = CreateFrame("Frame", nil, UIParent)
+    panel:SetFrameStrata("LOW")
     panel:SetSize(176, 112)
     panel:SetMovable(true)
     panel:SetClampedToScreen(true)
@@ -235,7 +236,7 @@ function addon.noticeAnchor(key, width, height, x, y)
     anchor:SetSize(width, height)
     anchor:SetMovable(true)
     anchor:SetClampedToScreen(true)
-    anchor:SetFrameStrata("HIGH")
+    anchor:SetFrameStrata("LOW")
     local function placeAnchor()
         local p = addon.db.positions[key]
         anchor:ClearAllPoints()

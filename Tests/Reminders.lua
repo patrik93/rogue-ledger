@@ -28,7 +28,10 @@ function methods:IsVisible() return self.visible and self.notice.visible end
 function methods:SetScript(key, fn) self[key] = fn end
 function methods:Show() self.visible = true shown = shown + 1 end
 function methods:Hide() self.visible = false end
-function methods:SetFrameStrata() if self.slot then banners[#banners+1] = self end end
+function methods:SetFrameStrata(strata)
+    assert(strata == "LOW")
+    if self.slot then banners[#banners+1] = self end
+end
 function CreateFrame(kind, _, parent, template)
     if kind == "Button" and template == "InsecureActionButtonTemplate" then
         assert(not flags.combat and template == "InsecureActionButtonTemplate")

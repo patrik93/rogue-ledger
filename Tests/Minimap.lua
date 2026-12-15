@@ -10,6 +10,7 @@ local methods = {
     SetHighlightTexture=noOp, RegisterForDrag=noOp,
 }
 function methods:SetPoint(_, _, _, dx, dy) self.dx, self.dy = dx, dy end
+function methods:SetFrameStrata(strata) self.strata = strata end
 function methods:SetScript(name, fn) self[name] = fn end
 function methods:CreateTexture() return setmetatable({}, {__index = methods}) end
 function methods:SetShown(shown) self.shown = shown end
@@ -45,11 +46,14 @@ GameTooltip = {IsOwned=function() return false end}
 assert(loadfile("RogueLedger/Layout.lua"))("RogueLedger", addon)
 addon.setMinimapMode(false)
 local panel = addon.sharedPanel()
+assert(panel.strata == "LOW")
+assert(addon.noticeAnchor("restock", 330, 110, 365, 75).strata == "LOW")
 addon.sectionWidth("poisons", 176)
 assert(panel.shown and not launcher)
 addon.db.showOnLogin = true
 addon.setMinimapMode(true, addon.db.showOnLogin)
 assert(launcher.shown and panel.shown)
+assert(launcher.strata == "MEDIUM")
 launcher:OnClick("LeftButton")
 assert(not panel.shown and addon.db.showOnLogin)
 addon.setMinimapMode(true, addon.db.showOnLogin)
