@@ -1,6 +1,8 @@
-# RogueLedger 0.7.12 • WoW Forever development build
+# RogueLedger 0.7.14 • WoW Forever development build
 
-Extract [RogueLedger-0.7.12-dev.zip](releases/RogueLedger-0.7.12-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.14-dev.zip](releases/RogueLedger-0.7.14-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+
+See [How to publish RogueLedger on CurseForge](PUBLISHING.md) for first-time setup, ZIP packaging, testing and updates.
 
 ## Panel visibility
 
@@ -84,8 +86,9 @@ Other ambiguous receipts may still appear for manual review. Left-click to confi
 
 | Command | Effect |
 |---|---|
-| `/rledger` | Show module status and saved copper locally |
-| /rledger options | Choose poison and stone visibility |
+| `/rledger` | List available commands and short descriptions |
+| `/rledger status` | Show module status and saved copper locally |
+| `/rledger options` | Open or close RogueLedger settings |
 | `/rledger stones` | Check recognized bag stock, usability, hand types and matching icon counts locally. No debug mode required. |
 | `/rledger minimap` | Minimize to the minimap icon |
 | `/rledger always` | Restore the always-visible panel |
@@ -93,7 +96,8 @@ Other ambiguous receipts may still appear for manual review. Left-click to confi
 | `/rledger money` | Hide or show the strip while tracking continues |
 | `/rledger ledger` | Stop or restart tracking without resetting the total |
 | `/rledger lock` | Toggle dragging |
-| `/rledger center` | Reset the panel position only |
+| `/rledger center` | Reset the saved panel and reminder positions |
+| `/rledger reminders` | Show coating timers and reminder status |
 | `/rledger check` | Run the synthetic ledger self-test without changing income |
 | `/rledger debug` | Toggle temporary diagnostics. Turning off clears history. |
 | `/rledger probe` | Sample both temporary enchants while diagnostics are on |
@@ -103,7 +107,7 @@ Other ambiguous receipts may still appear for manual review. Left-click to confi
 ## Verification
 
 - Check a bare main hand, then a bare off hand with a different poison. Each click should start application to exactly one weapon. A loose targeting cursor or a need to open the character panel is a failed test. Verify replacement, cancellation, combat, a weapon swap and a depleted stack.
-- Run `/rledger check` and compare the total before and after a pickup with auto-loot on and off. Check an untouched pocket, a failed cast and a subsequent corpse separately. If the total stays at zero, enable /rledger debug before one pickup, run /rledger and /rledger debug show, then turn debugging off. Confirm that hiding the strip preserves tracking and that a reload preserves totals.
+- Run `/rledger check` and compare the total before and after a pickup with auto-loot on and off. Check an untouched pocket, a failed cast and a subsequent corpse separately. If the total stays at zero, enable `/rledger debug` before one pickup, run `/rledger status` and `/rledger debug show`, then turn debugging off. Confirm that hiding the strip preserves tracking and that a reload preserves totals.
 - For development, run `Tests/Privacy.ps1` from PowerShell. With an available Lua 5.1 interpreter, run each of `Tests/Foundation.lua`, `Tests/Poisons.lua`, `Tests/Actions.lua`, `Tests/Minimap.lua`, `Tests/Options.lua`, `Tests/Reminders.lua` and `Tests/Ledger.lua` separately from the project root. They use synthetic inputs. The button tests inspect attributes and cannot simulate Blizzard's protected action handling.
 
 See the [implementation tracker](RogueLedger-plan.md) for outstanding client checks and the saved field allowlist.

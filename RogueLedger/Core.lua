@@ -1,13 +1,45 @@
 local name, addon = ...
 local frame = CreateFrame("Frame")
 
+local help = {
+    {"", "List available commands."},
+    {"options", "Open or close RogueLedger settings."},
+    {"minimap", "Move the panel to the minimap icon."},
+    {"always", "Keep the panel visible."},
+    {"poisons", "Toggle the weapon coating panel and module."},
+    {"money", "Show or hide Pocket Money."},
+    {"ledger", "Toggle Pick Pocket income tracking."},
+    {"status", "Show module status and saved Pick Pocket copper."},
+    {"lock", "Lock or unlock frame movement."},
+    {"center", "Reset the saved panel and reminder positions."},
+    {"stones", "Show bag stock and weapon compatibility for stones."},
+    {"reminders", "Show coating timers and reminder status."},
+    {"check", "Run the synthetic ledger self-test."},
+    {"debug", "Toggle diagnostics. Turning off clears the history."},
+    {"probe", "Inspect both weapon coatings while diagnostics are on."},
+    {"debug show", "Show up to ten recent diagnostic entries."},
+    {"debug clear", "Clear the diagnostic history."},
+}
+
+local function showHelp()
+    print("RogueLedger commands")
+    for _, entry in ipairs(help) do
+        local slash = entry[1] == "" and "/rledger" or "/rledger " .. entry[1]
+        print(slash .. " - " .. entry[2])
+    end
+end
+
 local function state(module)
     return module.enabled and "enabled" or "disabled"
 end
 
 local function command(input)
+    input = input:lower():match("^%s*(.-)%s*$"):gsub("%s+", " ")
     local db = addon.db
-    if input == "options" then
+    if input == "" then
+        showHelp()
+        return
+    elseif input == "options" then
         addon.toggleOptions()
         return
     elseif input == "poisons" or input == "ledger" then
@@ -30,8 +62,10 @@ local function command(input)
         local ok, passed = pcall(addon.ledgerCheck)
         print(ok and passed and "Synthetic ledger checks passed." or "Ledger checks failed.")
         return
-    elseif input ~= "" then
-        addon.diagnostics(input, db.poisons.enabled)
+    elseif input ~= "status" then
+        if not addon.diagnostics(input, db.poisons.enabled) then
+            print("Unknown RogueLedger command. Type /rledger to see available commands.")
+        end
         return
     end
     print("Poisons", state(db.poisons), "Ledger", addon.moneyStatus())
@@ -57,4 +91,5 @@ frame:SetScript("OnEvent", function(self, _, loaded)
     addon.setPoisonDisplay(db.poisons.enabled)
     addon.setMinimapMode(db.minimap, db.showOnLogin)
     addon.startRestock()
+    print("|cffffd35eWelcome to RogueLedger!|r Type /rledger to see available commands.")
 end)

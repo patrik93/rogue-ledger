@@ -85,7 +85,7 @@ end
 
 local function stoneStatus(panelEnabled)
     local settings = addon.db.stones
-    print("RogueLedger 0.7.12", panelEnabled and "Panel on" or "Panel off",
+    print("RogueLedger 0.7.14", panelEnabled and "Panel on" or "Panel off",
         settings.enabled and "Stones on" or "Stones off", settings.strongest and "Strongest" or "All tiers")
     for _, slot in ipairs({INVSLOT_MAINHAND, INVSLOT_OFFHAND}) do
         local id, kind = addon.weaponID(slot)
@@ -131,18 +131,19 @@ function addon.diagnostics(command, poisonsEnabled)
     elseif command == "debug" then
         active = not active
         if not active then history = {} end
-        print(active and "RogueLedger 0.7.12 diagnostics on. Use /rledger debug show." or "Diagnostics off and cleared.")
+        print(active and "RogueLedger 0.7.14 diagnostics on. Use /rledger debug show." or "Diagnostics off and cleared.")
     elseif command == "debug show" then
         print("Diagnostic entries in memory", #history)
         for i = math.max(1, #history - 9), #history do print(history[i]) end
     elseif command == "probe" then
         if not active or not poisonsEnabled then
             print("Enable the poison module and /rledger debug first.")
-            return
+            return true
         end
         sample("MH", INVSLOT_MAINHAND)
         sample("OH", INVSLOT_OFFHAND)
     else
-        print("/rledger | options | stones | reminders | minimap | always | poisons | ledger | money | lock | center | check | debug | probe | debug show | debug clear")
+        return false
     end
+    return true
 end

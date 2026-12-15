@@ -39,6 +39,10 @@ if ([regex]::Matches($source, 'UnitGUID').Count -ne 1 -or
     -not $money.Contains('token:match("^nameplate%d+$")') -or
     $money -match 'print\(|RogueLedgerDB|\.guid\s*=') { throw 'Review NPC scope and ledger output' }
 $events = [regex]::Matches($source, ':Register\w*Event\([^)]*\)')
+$core = Get-Content -LiteralPath (Join-Path $root 'Core.lua') -Raw
+if (-not $core.Contains('print("|cffffd35eWelcome to RogueLedger!|r Type /rledger to see available commands.")') -or
+    -not $core.Contains('print(slash .. " - " .. entry[2])') -or
+    $core -match 'print\([^\r\n]*\binput\b') { throw 'Review local welcome and help output' }
 $expected = @('BAG_UPDATE_DELAYED','PLAYER_REGEN_DISABLED','PLAYER_REGEN_ENABLED','PLAYER_EQUIPMENT_CHANGED','CHAT_MSG_MONEY',
     'LOOT_READY','LOOT_OPENED','LOOT_SLOT_CLEARED','LOOT_CLOSED','PLAYER_LEAVING_WORLD','ADDON_LOADED')
 $allowed = @($expected | ForEach-Object { ':RegisterEvent("' + $_ + '")' })
