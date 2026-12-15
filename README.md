@@ -1,6 +1,6 @@
-# RogueLedger 0.7.17 • WoW Forever development build
+# RogueLedger 0.7.19 • WoW Forever development build
 
-Extract [RogueLedger-0.7.17-dev.zip](releases/RogueLedger-0.7.17-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.19-dev.zip](releases/RogueLedger-0.7.19-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 See [How to publish RogueLedger on CurseForge](PUBLISHING.md) for first-time setup, ZIP packaging, testing and updates.
 
@@ -49,6 +49,14 @@ Fishing poles, empty slots and incompatible equipment are always ignored. Death 
 ## Poison options
 
 Right-click the minimap icon or enter `/rledger options` to open the settings window. All five poison families start visible. Each checkbox changes both hands immediately and is saved for this character. Hidden families still contribute to the active timer. Hide every icon for timers only, or use **All poisons** to restore the full set.
+
+## Well Fed reminders
+
+Open `/rledger options` to toggle **Well Fed (muted in cities)**. It starts enabled and shares the coating reminder settings for duration, missing effects and temporary mutes. The timer sits above the main panel and turns amber at five minutes and red at one minute. Capital cities mute the alert even if the Resting option is off. If the buff is still missing after leaving, the banner appears once the location settles.
+
+Drag **Move frame** to move the reminder stack. Click **X** to dismiss the Well Fed alert until the addon sees the buff applied again.
+
+To eat from RogueLedger, drag a food that grants Well Fed from your bags onto the **Food** icon in `/rledger options`. Click the food icon in the timer or reminder banner to eat it outside combat. The choice is saved per character. Drop another food on the options icon to replace it, or right-click the options icon to clear it.
 
 ## Weapon stones
 

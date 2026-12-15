@@ -18,6 +18,11 @@ if ($alerts -match 'RegisterEvent|print\(|RogueLedgerDB|addon\.stage|GetContaine
     -not $alerts.Contains('addon.remindersAllowed(slot, weapon)')) { throw 'Review reminder privacy' }
 if ((($manifest -match '^## SavedVariables') -join '') -ne '## SavedVariablesPerCharacter: RogueLedgerDB') { throw 'Review storage' }
 $source = ($files | ForEach-Object { Get-Content -LiteralPath (Join-Path $root $_) -Raw }) -join "`n"
+if ([regex]::Matches($source, '\bGetAuraDataBySpellName\b').Count -ne 2 -or
+    -not $alerts.Contains('C_UnitAuras.GetAuraDataBySpellName("player", foodName, "HELPFUL")') -or
+    -not $alerts.Contains('C_Spell.GetSpellName(19709)') -or
+    ([regex]::Matches($alerts, '\baura\.\w+').Value -join ',') -ne 'aura.expirationTime' -or
+    $alerts -match 'GetAuraDataByIndex|GetAuraSlots|GetPlayerAuraBySpellID') { throw 'Review Well Fed aura query scope' }
 if ($source -match 'UnitName|GetAccount|SendChat|SendAddon|C_ChatInfo|CHAT_MSG_(?!MONEY")|RegisterAllEvents|loadstring|\bio\.|\bos\.|GetBattleNet|C_FriendList|C_Mail|C_AuctionHouse') {
     throw 'Unexpected API'
 }
@@ -62,7 +67,14 @@ if ($monitor -notmatch 'GetInventoryItemID\("player", slot\)' -or
     $monitor -notmatch 'C_Item.GetItemCount, item, false, false, false, false') { throw 'Review inventory scope' }
 if ($source -notmatch 'local active = false' -or $source -notmatch 'local limit = 500') { throw 'Review diagnostic defaults' }
 $actions = Get-Content -LiteralPath (Join-Path $root 'Actions.lua') -Raw
-if (-not $alerts.Contains('frame.slot = math.abs(slot)') -or
+if ([regex]::Matches($source, '\bGetCursorInfo\(').Count -ne 1 -or
+    [regex]::Matches($source, '\bClearCursor\(').Count -ne 1 -or
+    $actions -notmatch '(?s)local function selectFood\(button\).*?not CursorHasItem\(\).*?local kind, id = GetCursorInfo\(\).*?kind ~= "item".*?id = foodID\(id\).*?ClearCursor\(\)\s+addon\.db\.reminders\.wellFedFood = id' -or
+    -not $actions.Contains('button = actionButton(parent, nil, eat)') -or
+    -not $actions.Contains('if b.slot then b:SetAttribute("target-slot", b.slot) end')) {
+    throw 'Review food selection data and untargeted use'
+}
+if (-not $alerts.Contains('local frame = notice(slot, offset, math.abs(slot), function(row)') -or
     -not $actions.Contains('actionButton(notice, notice.slot, reapply)') -or
     -not $actions.Contains('local id = reminderItem(button.notice)') -or
     -not $actions.Contains('weapon ~= notice.weapon') -or

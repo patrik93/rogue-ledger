@@ -3,6 +3,7 @@ local panel, divider
 local poisonWidth, moneyWidth = 0, 0
 local launcher
 local expanded = false
+local foodStatus
 
 local coatingLevel, supplyLevel = 0, 0
 function addon.setReminderBorder(level)
@@ -48,6 +49,36 @@ function addon.sharedPanel()
     divider:Hide()
     place()
     return panel
+end
+
+function addon.setFoodStatus(icon, text, level)
+    if not text then
+        if foodStatus then foodStatus:Hide() end
+        return
+    end
+    if not foodStatus then
+        local parent = addon.sharedPanel()
+        foodStatus = CreateFrame("Frame", nil, parent)
+        foodStatus:SetPoint("BOTTOMLEFT", parent, "TOPLEFT")
+        foodStatus:SetPoint("BOTTOMRIGHT", parent, "TOPRIGHT")
+        foodStatus:SetHeight(22)
+        local bg = foodStatus:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.03, 0.03, 0.045, 0.65)
+        foodStatus.text = foodStatus:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        foodStatus.text:SetPoint("CENTER")
+    end
+    if not foodStatus.food and not InCombatLockdown() then
+        foodStatus.food = addon.createFoodButton(foodStatus, 18)
+        foodStatus.food:SetPoint("LEFT", 6, 0)
+    end
+    if foodStatus.food then addon.refreshFoodButton(foodStatus.food) end
+    local prefix = foodStatus.food and "" or ("|T" .. icon .. ":14:14|t  ")
+    foodStatus.text:SetText(prefix .. "Well Fed  " .. text)
+    if level == 2 then foodStatus.text:SetTextColor(1, 0.26, 0.20)
+    elseif level == 1 then foodStatus.text:SetTextColor(1, 0.65, 0.12)
+    else foodStatus.text:SetTextColor(0.91, 0.83, 0.65) end
+    foodStatus:Show()
 end
 
 function addon.sectionWidth(section, width)

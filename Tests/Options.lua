@@ -10,7 +10,8 @@ local function noop() end
 local methods = {}
 for _, key in ipairs({"SetSize", "SetWidth", "SetFrameStrata", "SetClampedToScreen",
     "SetMovable", "EnableMouse", "RegisterForDrag", "SetColorTexture", "SetTexture",
-    "SetAllPoints", "SetHitRectInsets", "SetTextColor", "ClearAllPoints", "RegisterEvent", "SetJustifyH"}) do
+    "SetAllPoints", "SetHitRectInsets", "SetTextColor", "ClearAllPoints", "RegisterEvent", "SetJustifyH",
+    "RegisterForClicks", "SetHighlightTexture"}) do
     methods[key] = noop
 end
 function methods:SetScript(key, fn) self[key] = fn end
@@ -35,12 +36,12 @@ end
 function methods:CreateTexture() return CreateFrame("Texture") end
 function methods:CreateFontString() return CreateFrame("Font") end
 function InCombatLockdown() return false end
-for _, file in ipairs({"Database", "Poisons", "Reminders", "Frames"}) do
+for _, file in ipairs({"Database", "Poisons", "Actions", "Reminders", "Frames"}) do
     assert(loadfile("RogueLedger/" .. file .. ".lua"))("RogueLedger", addon)
 end
 addon.db = addon.prepareDatabase(nil)
 addon.sharedPanel, addon.drag = noop, noop
-addon.setReminderBorder = noop
+addon.setReminderBorder, addon.setFoodStatus = noop, noop
 UnitIsDeadOrGhost, IsMounted, IsResting = noop, noop, noop
 addon.sectionWidth = function(_, width) addon.width = width end
 addon.readHand = function() return {state="bare"} end
@@ -57,10 +58,13 @@ function addon.paintPoison(button, _, slot, rank)
 end
 addon.setPoisonDisplay(true)
 addon.toggleOptions()
-assert(#checks == 17 and checks[15].checked and addon.width == 176)
+assert(#checks == 18 and checks[15].checked and checks[18].checked and addon.width == 176)
 assert(checks[1].x < 324 and checks[6].x < 324 and checks[8].x > 324 and checks[17].x > 324)
 local icon, startup = checks[16], checks[17]
 assert(not icon.checked and startup.checked)
+checks[18]:SetChecked(false)
+checks[18]:OnClick()
+assert(not addon.prepareDatabase(addon.db).reminders.wellFed)
 function addon.setMinimapMode(enabled, open)
     assert(open)
     addon.db.minimap = enabled

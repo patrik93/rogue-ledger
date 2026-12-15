@@ -24,7 +24,7 @@ function widget:CreateFontString() return self end
 function widget:SetAttribute(key, value) self.attributes[key] = value end
 function widget:SetScript(key, fn) self.scripts[key] = fn end
 function CreateFrame(kind, _, _, template)
-    assert(kind == "Button" and template == "InsecureActionButtonTemplate")
+    assert(kind == "Button" and (not template or template == "InsecureActionButtonTemplate"))
     return setmetatable({scripts = {}, attributes = {}}, {__index = widget})
 end
 GameTooltip = {IsOwned = function() return false end}
@@ -114,4 +114,62 @@ assert(output[2] == "Main hand sharp matching icons 1")
 assert(output[4] == "test12404 sharp x2 usability unconfirmed")
 assert(output[5] == "test7964 sharp x4 usability unconfirmed")
 assert(output[6] == "Diagnostic entries in memory 0")
-print("Poison and stone bindings passed synthetic checks")
+
+-- Only an explicit food selection reads the held item's ID. Using food never
+-- targets a weapon, and a drop cannot consume the previous food.
+local cursor, cursorReads, cleared, dead, usable = nil, 0, 0, false, true
+function CursorHasItem() return cursor ~= nil end
+function GetCursorInfo() cursorReads = cursorReads + 1 return "item", cursor, "SYNTHETIC LINK" end
+function ClearCursor() cursor, cleared = nil, cleared + 1 end
+function UnitIsDeadOrGhost(unit) assert(unit == "player") return dead end
+C_Item.GetItemInfoInstant = function(id)
+    return id, nil, nil, nil, nil, 0, (id == 9001 or id == 9002) and 5 or 1
+end
+C_Item.IsUsableItem = function() return usable end
+C_Item.GetItemIconByID = function(id) return id end
+stock[9001], stock[9002], stock[9003] = 2, 1, 1
+addon.db.reminders = {enabled = true, wellFed = true}
+local selector = addon.createFoodButton({}, 22, true)
+local food = addon.createFoodButton({}, 18)
+assert(cursorReads == 0 and not selector.scripts.PreClick)
+local function eat(expected)
+    food.scripts.PreClick(food)
+    assert(not food.attributes["target-slot"])
+    assert(food.attributes.type == (expected and "item" or nil))
+    assert(food.attributes.item == (expected and ("item:" .. expected) or nil))
+    food.scripts.PostClick(food)
+    assert(not food.attributes.type and not food.attributes.item)
+end
+eat()
+cursor = 9003
+selector.scripts.OnReceiveDrag(selector)
+assert(cursor == 9003 and cleared == 0 and not addon.db.reminders.wellFedFood)
+cursor = 9001
+selector.scripts.OnReceiveDrag(selector)
+assert(cursor == nil and cleared == 1 and addon.db.reminders.wellFedFood == 9001)
+eat()
+addon.refreshFoodButton(food)
+eat(9001)
+cursor = 9002
+eat()
+selector.scripts.OnClick(selector, "LeftButton")
+assert(cleared == 2 and cursorReads == 3)
+eat()
+addon.refreshFoodButton(food)
+eat(9002)
+combat = true
+eat()
+combat, dead = false, true
+eat()
+dead, modified = false, true
+eat()
+modified, usable = false, false
+eat()
+usable, stock[9002] = true, 0
+eat()
+stock[9002] = 1
+selector.scripts.OnClick(selector, "RightButton")
+assert(not addon.db.reminders.wellFedFood)
+eat()
+assert(cursorReads == 3)
+print("Poison, stone and food bindings passed synthetic checks")

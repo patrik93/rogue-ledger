@@ -1,5 +1,6 @@
 -- Synthetic player flags, inventory slots and frames only.
 local addon, clock, border, shown = {}, nil, 0, 0
+GameTooltip = {IsOwned=function() return false end}
 INVSLOT_MAINHAND, INVSLOT_OFFHAND = 16, 17
 local flags, weapons, hands = {}, {[16]=101, [17]=102}, {}
 function UnitIsDeadOrGhost(unit) assert(unit == "player") return flags.dead end
@@ -12,11 +13,11 @@ function IsControlKeyDown() return false end
 function SpellIsTargeting() return flags.targeting end
 local banners = {}
 local function noop() end
-local methods = {SetSize=noop, SetPoint=noop, SetFrameStrata=noop, SetColorTexture=noop,
-    SetAllPoints=noop, SetWidth=noop, SetJustifyH=noop, SetTexture=noop, Hide=noop,
+local methods = {SetSize=noop, SetHeight=noop, SetPoint=noop, SetFrameStrata=noop, SetColorTexture=noop,
+    SetAllPoints=noop, SetWidth=noop, SetJustifyH=noop, SetTexture=noop, SetDesaturated=noop, Hide=noop,
     RegisterForClicks=noop, SetHighlightTexture=noop, RegisterForDrag=noop,
     SetMovable=noop, SetClampedToScreen=noop, ClearAllPoints=noop,
-    StartMoving=noop, StopMovingOrSizing=noop}
+    StartMoving=noop, StopMovingOrSizing=noop, SetTextColor=noop}
 UIParent = {GetCenter=function() return 100,100 end}
 function methods:GetCenter() return 120,140 end
 function methods:SetPoint(_, relative) self.relative = relative end
@@ -31,7 +32,7 @@ function methods:SetFrameStrata() if self.slot then banners[#banners+1] = self e
 function CreateFrame(kind, _, parent, template)
     if kind == "Button" and template == "InsecureActionButtonTemplate" then
         assert(not flags.combat and template == "InsecureActionButtonTemplate")
-        assert(parent.slot == 16 or parent.slot == 17)
+        assert(parent.slot == 16 or parent.slot == 17 or parent.slot == nil)
     end
     local frame = setmetatable({attrs={}}, {__index=methods})
     if template == "UIPanelCloseButton" then parent.close = frame end
@@ -215,6 +216,7 @@ hands[16] = stacked
 click(3, 16, nil)
 tick()
 assert(not banners[3].visible)
+addon.db.reminders.wellFed = false
 addon.setReminders(false)
 assert(not clock.OnUpdate and border == 0)
 
@@ -292,4 +294,87 @@ for _, index in ipairs({2,4,1,3}) do
     banners[index].close:OnClick()
 end
 assert(not grip.visible)
+
+-- Food tracking runs even with the poison module off. Only the player's
+-- localized Well Fed aura is requested.
+local now, city, aura = 100, true, nil
+local foodText, foodLevel, foodBanner
+function GetTime() return now end
+C_Map = {GetBestMapForUnit=function(unit) assert(unit == "player") return city and 1453 or 1436 end}
+function GetRealZoneText() return city and "Stormwind City" or "Westfall" end
+C_Spell = {GetSpellName=function(id) assert(id == 19709) return "Test Well Fed" end}
+C_UnitAuras = {GetAuraDataBySpellName=function(unit, name, filter)
+    assert(unit == "player" and name == "Test Well Fed" and filter == "HELPFUL")
+    return aura
+end}
+local setFoodStatus = addon.setFoodStatus
+function addon.setFoodStatus(icon, text, level)
+    foodText, foodLevel = text, level
+    setFoodStatus(icon, text, level)
+end
+assert(loadfile("RogueLedger/Restock.lua"))("RogueLedger", addon)
+local create = CreateFrame
+function CreateFrame(kind, name, parent, template)
+    local frame = create(kind, name, parent, template)
+    if kind == "Frame" and parent and parent.grip and not frame.slot then foodBanner = frame end
+    return frame
+end
+addon.db = addon.prepareDatabase(nil)
+addon.db.poisons.enabled = false
+addon.setReminders(false)
+tick()
+tick()
+assert(not foodText and not foodBanner and border == 0)
+city = false
+tick()
+assert(not foodBanner)
+tick()
+assert(foodBanner.visible and foodText == "Missing" and border == 2 and foodBanner.food)
+assert(not foodBanner.food.attrs["target-slot"])
+city = true
+tick()
+assert(not foodText and not foodBanner.visible and border == 0)
+city = false
+tick()
+tick()
+assert(foodBanner.visible)
+foodBanner.close:OnClick()
+tick()
+assert(not foodBanner.visible and addon.prepareDatabase(addon.db).reminders.wellFedDismissed)
+aura = {expirationTime=now + 90, unused="SYNTHETIC"}
+tick()
+assert(foodText == "01:30" and foodLevel == 1 and not addon.db.reminders.wellFedDismissed)
+now = now + 31
+tick()
+assert(foodText == "00:59" and foodLevel == 2)
+city = true
+tick()
+assert(foodLevel == 0 and border == 0)
+aura = nil
+tick()
+tick()
+assert(not foodBanner.visible and not foodText)
+city = false
+tick()
+tick()
+assert(foodBanner.visible and foodText == "Expired")
+addon.db.reminders.bannerSeconds = 30
+clock:OnUpdate(31)
+tick()
+assert(not foodBanner.visible and foodText == "Expired")
+addon.db.reminders.bannerSeconds = 0
+city = true
+tick()
+city = false
+tick()
+tick()
+clock:OnUpdate(301)
+tick()
+assert(foodBanner.visible)
+aura = {expirationTime = now + 900}
+tick()
+assert(not foodBanner.visible and foodText == "15:00")
+addon.db.reminders.wellFed = false
+addon.setReminders(false)
+assert(not foodText and not foodBanner.visible and not clock.OnUpdate)
 print("Reminder checks passed")

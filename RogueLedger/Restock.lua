@@ -5,15 +5,30 @@ local capitals = {
     [1456]="Thunder Bluff", [1457]="Darnassus", [1458]="Undercity",
 }
 local cityNames = {Stormwind=true}
-local function inTown(r)
-    if not r.cities and IsResting and IsResting() then return true end
+local cityNamesReady
+function addon.inCapital()
     local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
     if capitals[map] then return true end
+    if not cityNamesReady then
+        for id, name in pairs(capitals) do
+            cityNames[name] = true
+            if C_Map and C_Map.GetMapInfo then
+                local info = C_Map.GetMapInfo(id)
+                if info and info.name then cityNames[info.name] = true end
+            end
+        end
+        cityNamesReady = true
+    end
     local zone = GetRealZoneText and GetRealZoneText()
     if not zone or zone == "" then return nil end
     if cityNames[zone] then return true end
     if C_Map and C_Map.GetBestMapForUnit and not map then return nil end
     return false
+end
+
+local function inTown(r)
+    if not r.cities and IsResting and IsResting() then return true end
+    return addon.inCapital()
 end
 
 local function observe(r, now)
@@ -242,13 +257,6 @@ local function update(dt)
 end
 
 function addon.startRestock()
-    for id, name in pairs(capitals) do
-        cityNames[name] = true
-        if C_Map and C_Map.GetMapInfo then
-            local info = C_Map.GetMapInfo(id)
-            if info and info.name then cityNames[info.name] = true end
-        end
-    end
     local clock = CreateFrame("Frame", nil, UIParent)
     local elapsed = 0
     clock:SetScript("OnUpdate", function(_, dt)

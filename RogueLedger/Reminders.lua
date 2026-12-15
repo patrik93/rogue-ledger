@@ -5,6 +5,9 @@ local clock, stack
 local states, notices = {}, {}
 local restored = {}
 local elapsed = 0
+local foodSeen, foodMissing, foodOutside, foodTime = false, 0, 0, nil
+local foodName
+local foodIcon = "Interface\\Icons\\INV_Misc_Food_01"
 
 local function muteReason(settings)
     if settings.combat and InCombatLockdown() then return "in combat" end
@@ -49,7 +52,7 @@ end
 
 local function createStack()
     -- Reserve room above the top row while preserving saved row offsets.
-    stack = addon.noticeAnchor("alerts", 380, 248, 0, 188)
+    stack = addon.noticeAnchor("alerts", 380, 352, 0, 188)
     local grip = CreateFrame("Button", nil, stack)
     grip:SetSize(94, 20)
     local bg = grip:CreateTexture(nil, "BACKGROUND")
@@ -95,26 +98,22 @@ local function dismissed(slot)
     return addon.db.reminders[math.abs(slot) == INVSLOT_MAINHAND and "mainDismissed" or "offDismissed"]
 end
 
-local function notify(slot, item, weapon, restoredItem, suggested)
-    local main = math.abs(slot) == INVSLOT_MAINHAND
-    local category = stoneIDs[item] and "stone" or "poison"
-    if dismissed(slot)[category] == weapon then return false end
-    local frame = notices[slot]
+local function notice(key, offset, slot, onDismiss)
+    local frame = notices[key]
     if not frame then
         if not stack then createStack() end
         frame = CreateFrame("Frame", nil, stack)
-        frame.slot = math.abs(slot)
+        frame.slot = slot
         frame:SetFrameStrata("HIGH")
         frame:SetSize(380, 48)
-        frame.offset = (main and -26 or -78) + (slot < 0 and 104 or 0)
+        frame.offset = offset
         frame:SetPoint("CENTER", stack, "CENTER", 0, frame.offset)
         local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
         close:SetSize(26, 26)
         close:SetPoint("TOPRIGHT", -3, 0)
         close:SetScript("OnClick", function()
-            dismissed(slot)[frame.category] = frame.weapon
-            if states[slot] then states[slot].visibleTime = nil end
-            hide(slot)
+            onDismiss(frame)
+            hide(key)
         end)
         local bg = frame:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
@@ -131,8 +130,20 @@ local function notify(slot, item, weapon, restoredItem, suggested)
         frame.nameText:SetJustifyH("LEFT")
         frame.hint = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         frame.hint:SetPoint("BOTTOMRIGHT", -42, 8)
-        notices[slot] = frame
+        notices[key] = frame
     end
+    return frame
+end
+
+local function notify(slot, item, weapon, restoredItem, suggested)
+    local main = math.abs(slot) == INVSLOT_MAINHAND
+    local category = stoneIDs[item] and "stone" or "poison"
+    if dismissed(slot)[category] == weapon then return false end
+    local offset = (main and -26 or -78) + (slot < 0 and 104 or 0)
+    local frame = notice(slot, offset, math.abs(slot), function(row)
+        dismissed(slot)[row.category] = row.weapon
+        if states[slot] then states[slot].visibleTime = nil end
+    end)
     local label = main and "Main hand" or "Off hand"
     frame.title:SetText("RogueLedger - " .. label .. (restoredItem and " coating missing" or " coating expired"))
     frame.suggested, frame.category = suggested, category
@@ -282,21 +293,109 @@ local function poll(slot, dt)
     return level
 end
 
+local function readable(value)
+    return not issecretvalue or not issecretvalue(value)
+end
+
+local function readFood()
+    if not C_Spell or not C_Spell.GetSpellName or not C_UnitAuras
+        or not C_UnitAuras.GetAuraDataBySpellName then return end
+    if not foodName then
+        local name = C_Spell.GetSpellName(19709)
+        if not readable(name) or type(name) ~= "string" or name == "" then return end
+        foodName = name
+    end
+    local aura = C_UnitAuras.GetAuraDataBySpellName("player", foodName, "HELPFUL")
+    if not readable(aura) then return end
+    if not aura then return false end
+    local expiry = aura.expirationTime
+    if not readable(expiry) or type(expiry) ~= "number" or expiry <= 0 then return true end
+    return true, math.max(0, math.ceil(expiry - GetTime()))
+end
+
+local function pollFood(dt, settings)
+    local ok, active, seconds = pcall(readFood)
+    if not ok or active == nil then
+        hide("wellFed")
+        addon.setFoodStatus()
+        foodMissing = 0
+        return 0
+    end
+    local cityOK, city = pcall(addon.inCapital)
+    local muteOK, muted = pcall(muteReason, settings)
+    foodOutside = cityOK and city == false and math.min(2, foodOutside + 1) or 0
+    local allowed = foodOutside == 2 and muteOK and not muted
+    if active then
+        foodSeen, foodMissing, foodTime = true, 0, nil
+        settings.wellFedDismissed = false
+        hide("wellFed")
+        local level = 0
+        if city == false and seconds then
+            level = seconds <= 60 and 2 or (seconds <= 300 and 1 or 0)
+        end
+        local text = seconds and string.format("%02d:%02d", math.floor(seconds / 60), seconds % 60) or "Active"
+        addon.setFoodStatus(foodIcon, text, level)
+        return allowed and level or 0
+    end
+
+    foodMissing = math.min(2, foodMissing + 1)
+    if city == true then foodTime = nil end
+    if not allowed or foodMissing < 2 or (not foodSeen and not settings.missing) then
+        hide("wellFed")
+        addon.setFoodStatus()
+        return 0
+    end
+    addon.setFoodStatus(foodIcon, foodSeen and "Expired" or "Missing", settings.missing and 2 or 0)
+    local duration = settings.bannerSeconds
+    if settings.wellFedDismissed or (duration > 0 and foodTime and foodTime >= duration) then
+        hide("wellFed")
+    else
+        local row = notice("wellFed", 130, nil, function() settings.wellFedDismissed = true end)
+        row.title:SetText("RogueLedger - Well Fed " .. (foodSeen and "expired" or "missing"))
+        row.icon:SetTexture(foodIcon)
+        if not row.food and not InCombatLockdown() then
+            row.food = addon.createFoodButton(row, 36)
+            row.food:SetPoint("LEFT", 6, 0)
+            row.icon:Hide()
+        end
+        local blocked = row.food and addon.refreshFoodButton(row.food)
+        local item = row.food and row.food.item
+        row.nameText:SetText(item and addon.itemName(item) or "Eat food that grants Well Fed")
+        if blocked == "Choose food in /rledger options" then blocked = "Choose food" end
+        row.hint:SetText(blocked or (item and "|cff80ef9bClick icon to eat|r") or "In combat")
+        foodTime = (foodTime or 0) + dt
+        setVisible(row, true)
+    end
+    return settings.missing and 2 or 0
+end
+
+local trackWeapons
 local function update(_, dt)
     elapsed = elapsed + dt
     if elapsed < 0.5 then return end
-    local main = poll(INVSLOT_MAINHAND, elapsed)
-    local off = poll(INVSLOT_OFFHAND, elapsed)
+    local level = 0
+    if trackWeapons then
+        level = math.max(poll(INVSLOT_MAINHAND, elapsed), poll(INVSLOT_OFFHAND, elapsed))
+    end
+    local settings = addon.db.reminders
+    if settings.wellFed then level = math.max(level, pollFood(elapsed, settings)) end
     elapsed = 0
-    addon.setReminderBorder(math.max(main, off))
+    addon.setReminderBorder(level)
 end
 
 function addon.setReminders(enabled)
     if not clock then clock = CreateFrame("Frame", nil, UIParent) end
-    local active = enabled and addon.db.reminders.enabled
-    clock:SetScript("OnUpdate", active and update or nil)
+    local settings = addon.db.reminders
+    trackWeapons = enabled and settings.enabled
+    local trackFood = settings.enabled and settings.wellFed
+    clock:SetScript("OnUpdate", (trackWeapons or trackFood) and update or nil)
     elapsed = 0
-    if active then
+    if not trackFood then
+        foodSeen, foodMissing, foodOutside, foodTime = false, 0, 0, nil
+        hide("wellFed")
+        addon.setFoodStatus()
+    end
+    if trackWeapons then
         addon.setReminderBorder(math.max(poll(INVSLOT_MAINHAND, 0), poll(INVSLOT_OFFHAND, 0)))
     else
         addon.resetReminder(INVSLOT_MAINHAND)

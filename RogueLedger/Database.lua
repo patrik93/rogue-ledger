@@ -1,6 +1,6 @@
 local _, addon = ...
 
--- Zero keeps the banner until the hand is coated again.
+-- Zero keeps the banner until the coating or buff is restored.
 addon.bannerDurations = {30, 60, 120, 300, 0}
 addon.recentLimit = 4
 
@@ -139,6 +139,9 @@ function addon.prepareDatabase(saved)
         reminders = {
             enabled = reminders.enabled ~= false,
             missing = reminders.missing ~= false,
+            wellFed = reminders.wellFed ~= false,
+            wellFedDismissed = reminders.wellFedDismissed == true,
+            wellFedFood = integer(reminders.wellFedFood, 1, 4294967295, nil),
             bannerSeconds = bannerSeconds,
             mainCoatings = savedCoatings(reminders.mainCoatings),
             offCoatings = savedCoatings(reminders.offCoatings),

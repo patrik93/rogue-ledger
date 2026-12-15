@@ -258,9 +258,11 @@ local function buildOptions()
     subtitle:SetText("Visible poisons for both hands")
 
     local checks = {}
+    local foodChoice
     local visible = addon.db.poisons.visible
     local function sync()
         for key, check in pairs(checks) do check:SetChecked(visible[key]) end
+        if foodChoice then addon.refreshFoodButton(foodChoice) end
         if addon.syncDisplayOptions then addon.syncDisplayOptions() end
     end
     for i, family in ipairs(addon.families) do
@@ -321,20 +323,20 @@ local function buildOptions()
     local reminders = addon.db.reminders
     local headingAlerts = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     headingAlerts:SetPoint("TOPLEFT", 340, -43)
-    headingAlerts:SetText("Coating reminders")
+    headingAlerts:SetText("Coating and Well Fed reminders")
     toggle(reminders, "enabled", "Visual warnings and expiration alerts", -64, 338)
     toggle(reminders, "main", "Main hand", -92, 338, 116)
     toggle(reminders, "off", "Off hand", -92, 490, 116)
     local mute = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    mute:SetPoint("TOPLEFT", 340, -126)
+    mute:SetPoint("TOPLEFT", 340, -150)
     mute:SetText("Mute alerts while (timer colors stay visible)")
-    toggle(reminders, "dead", "Dead or ghost", -142, 338, 116)
-    toggle(reminders, "mounted", "Mounted", -142, 490, 116)
-    toggle(reminders, "resting", "Resting", -170, 338, 116)
-    toggle(reminders, "combat", "In combat", -170, 490, 116)
-    toggle(reminders, "missing", "Highlight missing or expired coatings", -198, 338)
+    toggle(reminders, "dead", "Dead or ghost", -166, 338, 116)
+    toggle(reminders, "mounted", "Mounted", -166, 490, 116)
+    toggle(reminders, "resting", "Resting", -194, 338, 116)
+    toggle(reminders, "combat", "In combat", -194, 490, 116)
+    toggle(reminders, "missing", "Highlight missing or expired effects", -222, 338)
     local duration = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    duration:SetPoint("TOPLEFT", 340, -232)
+    duration:SetPoint("TOPLEFT", 340, -254)
     local choices = {}
     local function selectDuration(seconds)
         reminders.bannerSeconds = seconds
@@ -347,28 +349,34 @@ local function buildOptions()
     for i, seconds in ipairs(addon.bannerDurations) do
         local button = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
         button:SetSize(seconds == 0 and 100 or 44, 25)
-        button:SetPoint("TOPLEFT", 340 + (i-1)*48, -249)
+        button:SetPoint("TOPLEFT", 340 + (i-1)*48, -271)
         button:SetText(seconds == 0 and "Until reapply" or seconds .. "s")
         button:SetScript("OnClick", function() selectDuration(seconds) end)
         choices[seconds] = button
     end
     selectDuration(reminders.bannerSeconds)
     local display = window:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    display:SetPoint("TOPLEFT", 340, -294)
+    display:SetPoint("TOPLEFT", 340, -316)
     display:SetText("Panel visibility")
-    local iconBox = toggle(addon.db, "minimap", "Show minimap icon", -313, 338, nil, function(checked)
+    local iconBox = toggle(addon.db, "minimap", "Show minimap icon", -335, 338, nil, function(checked)
         addon.setMinimapMode(checked, true)
     end)
-    local startupBox = toggle(addon.db, "showOnLogin", "Show panel on login and reload", -341, 338, nil, function(checked)
+    local startupBox = toggle(addon.db, "showOnLogin", "Show panel on login and reload", -363, 338, nil, function(checked)
         addon.db.showOnLogin = checked
         if not checked and not addon.db.minimap then addon.setMinimapMode(true, true) end
     end)
+    toggle(reminders, "wellFed", "Well Fed (muted in cities)", -119, 338, 172)
+    foodChoice = addon.createFoodButton(window, 23, true)
+    foodChoice:SetPoint("TOPLEFT", 600, -121)
+    local foodLabel = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    foodLabel:SetPoint("RIGHT", foodChoice, "LEFT", -5, 0)
+    foodLabel:SetText("Food")
     function addon.syncDisplayOptions()
         iconBox:SetChecked(addon.db.minimap)
         startupBox:SetChecked(addon.db.showOnLogin)
     end
     local displayHint = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    displayHint:SetPoint("TOPLEFT", 340, -377)
+    displayHint:SetPoint("TOPLEFT", 340, -398)
     displayHint:SetText("Starting hidden keeps the minimap icon available.")
     local all = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
     all:SetSize(112, 25)

@@ -115,10 +115,113 @@ local function actionButton(parent, slot, beforeClick)
     b.slot = slot
     b:RegisterForClicks("LeftButtonUp")
     b:SetAttribute("useOnKeyDown", false)
-    b:SetAttribute("target-slot", b.slot)
+    if b.slot then b:SetAttribute("target-slot", b.slot) end
     b:SetScript("PreClick", beforeClick)
     b:SetScript("PostClick", clear)
     return b
+end
+
+local foodIcon = "Interface\\Icons\\INV_Misc_Food_01"
+local function readable(value)
+    return not issecretvalue or not issecretvalue(value)
+end
+
+local function foodID(id)
+    if not readable(id) or type(id) ~= "number" or id < 1
+        or id > 4294967295 or id ~= math.floor(id) then return end
+    local ok, _, _, _, _, _, class, subclass = pcall(C_Item.GetItemInfoInstant, id)
+    -- Consumable / Food & Drink. The player chooses a Well Fed recipe.
+    if ok and readable(class) and readable(subclass) and class == 0 and subclass == 5 then return id end
+end
+
+local function foodBlocked(id)
+    if not id then return "Choose food in /rledger options" end
+    if InCombatLockdown() then return "Unavailable in combat" end
+    if UnitIsDeadOrGhost("player") then return "Unavailable while dead" end
+    local count = addon.stock(id)
+    if count == 0 then return "Out of stock" end
+    local ok, usable = pcall(C_Item.IsUsableItem, id)
+    if not count or not ok or not readable(usable) or usable ~= true then return "Food unavailable" end
+end
+
+local function foodTooltip(button)
+    GameTooltip:SetOwner(button, "ANCHOR_TOP")
+    local id = button.item
+    GameTooltip:SetText(id and addon.itemName(id) or "Well Fed food")
+    if button.selectOnly then
+        GameTooltip:AddLine("Drag food that grants Well Fed here from your bags.")
+        if id then GameTooltip:AddLine("Right-click to clear your choice.") end
+    else
+        local blocked = foodBlocked(id)
+        GameTooltip:AddLine(blocked or "Click to eat outside combat.")
+        if id then GameTooltip:AddLine("Change food in /rledger options.") end
+    end
+    GameTooltip:Show()
+end
+
+local function refreshFoodButton(button)
+    button.item = foodID(addon.db.reminders.wellFedFood)
+    button.icon:SetTexture(button.item and C_Item.GetItemIconByID(button.item) or foodIcon)
+    if GameTooltip:IsOwned(button) then foodTooltip(button) end
+end
+
+local function selectFood(button)
+    if InCombatLockdown() or not CursorHasItem or not CursorHasItem()
+        or not GetCursorInfo or not ClearCursor then return end
+    local kind, id = GetCursorInfo()
+    if not readable(kind) or kind ~= "item" then return end
+    id = foodID(id)
+    local count = id and addon.stock(id)
+    if not count or count < 1 then return end
+    ClearCursor()
+    addon.db.reminders.wellFedFood = id
+    refreshFoodButton(button)
+end
+
+local function eat(button)
+    clear(button)
+    local settings = addon.db.reminders
+    if not settings.enabled or not settings.wellFed or InCombatLockdown()
+        or IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown()
+        or (SpellIsTargeting and SpellIsTargeting()) or (CursorHasItem and CursorHasItem()) then return end
+    local id = foodID(settings.wellFedFood)
+    if id and id == button.item and not foodBlocked(id) then arm(button, id) end
+end
+
+function addon.createFoodButton(parent, size, selectOnly)
+    local button
+    if selectOnly then
+        button = CreateFrame("Button", nil, parent)
+        button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        button:SetScript("OnReceiveDrag", selectFood)
+        button:SetScript("OnClick", function(self, mouse)
+            if mouse == "LeftButton" then selectFood(self)
+            elseif mouse == "RightButton" and not InCombatLockdown() then
+                addon.db.reminders.wellFedFood = nil
+                refreshFoodButton(self)
+            end
+        end)
+    else
+        button = actionButton(parent, nil, eat)
+    end
+    button.selectOnly = selectOnly
+    button:SetSize(size, size)
+    button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetAllPoints()
+    button:SetScript("OnEnter", foodTooltip)
+    button:SetScript("OnLeave", addon.hideTooltip)
+    button:SetScript("OnHide", addon.hideTooltip)
+    refreshFoodButton(button)
+    return button
+end
+
+function addon.refreshFoodButton(button)
+    refreshFoodButton(button)
+    if button.selectOnly then return end
+    local blocked = foodBlocked(button.item)
+    button.icon:SetDesaturated(blocked ~= nil)
+    return blocked
 end
 
 -- A reminder identifies one expired rank, independent of panel filters.
