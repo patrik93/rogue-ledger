@@ -389,4 +389,74 @@ event(sent, "player", nil, nil, 921)
 event(success, "player", "Cast-test-6", 921)
 event("CHAT_MSG_MONEY", "You loot 17 Copper.")
 assert(ledger.lifetimeCopper == 794)
+-- The verified window can close before the coin message, without a slot clear.
+now = now + 2
+source = current
+pocket()
+open = false
+event("LOOT_CLOSED")
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 794 and subscriptions.CHAT_MSG_MONEY)
+now = now + 0.2
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+assert(ledger.lifetimeCopper == 803 and not subscriptions.CHAT_MSG_MONEY)
+-- A new loot window invalidates the old match, including before LOOT_READY.
+for _, lootEvent in ipairs({"LOOT_READY", "CHAT_MSG_MONEY"}) do
+    now = now + 2
+    pocket()
+    open = false
+    event("LOOT_CLOSED")
+    open = true
+    event(lootEvent, "You loot 9 Copper.")
+    event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+    assert(ledger.lifetimeCopper == 803 and not subscriptions.CHAT_MSG_MONEY)
+end
+-- No coin receipt or slot clear. Compare only a verified offer against a
+-- short-lived synthetic wallet change.
+local balance, balanceReads = 10000, 0
+function GetMoney() balanceReads = balanceReads + 1 return balance end
+now = now + 2
+pocket()
+assert(balanceReads == 1)
+open = false
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 803 and balanceReads == 2)
+balance = balance + 9
+now = now + 0.1
+scripts.OnUpdate()
+assert(ledger.lifetimeCopper == 812 and not subscriptions.CHAT_MSG_MONEY)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 812 and balanceReads == 3)
+-- The balance can increase before auto-loot exposes its first slot snapshot.
+now = now + 2
+open = false
+event(sent, "player", nil, nil, 921)
+event(success, "player", nil, 921)
+balance = balance + 9
+open = true
+event("LOOT_READY")
+-- The old slot is still exposed when the client dispatches the close.
+event("LOOT_CLOSED")
+open = false
+assert(ledger.lifetimeCopper == 821 and not subscriptions.CHAT_MSG_MONEY)
+-- An unchanged, mismatched, or stale balance never credits the offer.
+for _, scenario in ipairs({"unchanged", "wrong", "stale", "newWindow"}) do
+    now = now + 2
+    pocket()
+    if scenario == "stale" then now = now + 1.6 end
+    if scenario == "wrong" then balance = balance + 8 end
+    if scenario == "stale" then balance = balance + 9 end
+    open = false
+    event("LOOT_CLOSED")
+    if scenario == "newWindow" then
+        open = true
+        event("LOOT_READY")
+        balance = balance + 9
+    end
+    now = now + 0.5
+    if scripts.OnUpdate then scripts.OnUpdate() end
+    assert(ledger.lifetimeCopper == 821)
+end
+assert(not ledger.walletBefore and not ledger.walletUntil and not ledger.walletVerified)
 print("Ledger synthetic event tests passed")

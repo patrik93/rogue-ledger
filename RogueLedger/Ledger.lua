@@ -15,7 +15,7 @@ function addon.repeatedPickup(previous, now, amount, verifiedSource)
 end
 
 -- At most one live attempt. All events are reduced to gameplay facts first.
-function addon.newLedger(credit, skip)
+function addon.newLedger(credit, skip, readMoney)
     local pending
     local tracker = {}
     function tracker:cancel()
@@ -24,20 +24,27 @@ function addon.newLedger(credit, skip)
             skip()
         end
     end
-    function tracker:cast(now, provisional, stealthed)
+    function tracker:cast(now, provisional, stealthed, beforeLoot)
         self:cancel()
         pending = { deadline = now + 2, confirmed = not provisional,
             stealthAtSend = provisional and stealthed == true }
+        if beforeLoot and readMoney then
+            pending.walletBefore = readMoney()
+            if pending.walletBefore then pending.walletUntil = now + 1.5 end
+        end
     end
     function tracker:waiting(now)
         if pending and pending.deadline and now > pending.deadline then self:cancel() end
+        if pending and pending.walletUntil and now > pending.walletUntil then
+            pending.walletBefore, pending.walletUntil = nil, nil
+        end
         return pending ~= nil
     end
     function tracker:needsWindow()
         return pending and not pending.slot and not pending.closed
     end
-    function tracker:closedWithoutSlot()
-        return pending and pending.closed and not pending.slot
+    function tracker:windowClosed()
+        return pending and pending.closed
     end
     -- Unresolved sources can still be verified later, but never by timing alone.
     function tracker:requireSource()
@@ -69,7 +76,13 @@ function addon.newLedger(credit, skip)
             pending.exactReceipt = true
         end
         pending.slot, pending.amount = slot, amount or pending.amount
-        if amount then pending.slotAmount = amount end
+        if amount then
+            if not pending.slotAmount and not pending.walletBefore and not pending.paid and readMoney then
+                pending.walletBefore = readMoney()
+                if pending.walletBefore then pending.walletUntil = now + 0.75 end
+            end
+            pending.slotAmount = amount
+        end
         if pending.confirmed then pending.deadline = nil end
     end
     local function settle()
@@ -79,11 +92,23 @@ function addon.newLedger(credit, skip)
         local collectedSlot = pending.cleared and pending.closed and pending.slotAmount
         local collectedReceipt = pending.paid and
             (pending.cleared or (pending.closed and pending.exactReceipt))
-        if not collectedSlot and not collectedReceipt then return end
+        if not collectedSlot and not collectedReceipt and not pending.walletVerified then return end
         local amount = pending.amount
         local fromSlot = not pending.paid
+        local fromWallet = not collectedSlot and not collectedReceipt and pending.walletVerified
         pending = nil
-        credit(amount, fromSlot)
+        credit(amount, fromSlot, nil, fromWallet)
+    end
+    function tracker:verifyCollection(now)
+        if not self:waiting(now) or not pending.closed or not pending.slotAmount
+            or not pending.walletBefore then return end
+        local current = readMoney()
+        if current == pending.walletBefore then return end
+        local delta = current and current - pending.walletBefore
+        pending.walletBefore, pending.walletUntil = nil, nil
+        if delta ~= pending.slotAmount then return end
+        pending.walletVerified = true
+        settle()
     end
     function tracker:confirm(now)
         if not self:waiting(now) or pending.confirmed then return false end
@@ -100,7 +125,7 @@ function addon.newLedger(credit, skip)
         return true
     end
     function tracker:clear(now, slot)
-        if not self:waiting(now) or not pending.slot or slot ~= pending.slot then return false end
+        if not self:waiting(now) or pending.closed or not pending.slot or slot ~= pending.slot then return false end
         pending.cleared = true
         settle()
         return true
@@ -137,7 +162,10 @@ function addon.newLedger(credit, skip)
             pending.deadline = math.max(now + 0.5, pending.stealthUntil or 0)
             return
         end
-        if not pending.cleared and not pending.exactReceipt then return self:cancel() end
+        -- A verified coin amount can still match a receipt just after close.
+        if not pending.cleared and not pending.exactReceipt and not pending.slotAmount then
+            return self:cancel()
+        end
         pending.closed, pending.deadline = true, now + 0.4
         settle()
     end
@@ -243,5 +271,33 @@ function addon.ledgerCheck()
     t:requireSource()
     t:confirm(45)
     t:receipt(45.1, nine)
-    return total == before + 18 and t:review(45.5) == nine
+    if total ~= before + 18 or t:review(45.5) ~= nine then return false end
+    t:cast(47)
+    t:match(47, 1, nine)
+    t:close(47)
+    if t:clear(47.1, 1) or total ~= before + 18 then return false end
+    t:receipt(47.2, nine)
+    t:receipt(47.3, nine)
+    t:cast(48)
+    t:match(48, 1, nine)
+    t:close(48)
+    t:receipt(48.5, nine)
+    t:cast(49)
+    t:match(49, 1, nine)
+    t:close(49)
+    t:receipt(49.2, 10)
+    if total ~= before + 27 then return false end
+    local balance = 100
+    local verified
+    local wallet = addon.newLedger(function(n, _, _, fromWallet)
+        if fromWallet then verified = n end
+    end, function() end, function() return balance end)
+    wallet:cast(50, true, false, true)
+    balance = balance + nine
+    wallet:match(50, 1, nine)
+    wallet:close(50.1)
+    wallet:verifyCollection(50.1)
+    if verified then return false end
+    wallet:confirm(50.3)
+    return verified == nine
 end

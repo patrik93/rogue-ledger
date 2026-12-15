@@ -30,6 +30,7 @@ local stages = {
     cleared = "Matched coin slot cleared",
     otherSlot = "Unmatched slot cleared",
     slotCredit = "Pickup confirmed from collected coin slot",
+    walletCredit = "Pickup confirmed from matched coin amount and balance change",
     stealthCredit = "Credited by stealth and receipt timing",
     receipt = "Personal receipt recognized",
     unknown = "Receipt format unsupported",
@@ -85,7 +86,7 @@ end
 
 local function stoneStatus(panelEnabled)
     local settings = addon.db.stones
-    print("RogueLedger 0.7.14", panelEnabled and "Panel on" or "Panel off",
+    print("RogueLedger 0.7.17", panelEnabled and "Panel on" or "Panel off",
         settings.enabled and "Stones on" or "Stones off", settings.strongest and "Strongest" or "All tiers")
     for _, slot in ipairs({INVSLOT_MAINHAND, INVSLOT_OFFHAND}) do
         local id, kind = addon.weaponID(slot)
@@ -131,7 +132,7 @@ function addon.diagnostics(command, poisonsEnabled)
     elseif command == "debug" then
         active = not active
         if not active then history = {} end
-        print(active and "RogueLedger 0.7.14 diagnostics on. Use /rledger debug show." or "Diagnostics off and cleared.")
+        print(active and "RogueLedger 0.7.17 diagnostics on. Use /rledger debug show." or "Diagnostics off and cleared.")
     elseif command == "debug show" then
         print("Diagnostic entries in memory", #history)
         for i = math.max(1, #history - 9), #history do print(history[i]) end

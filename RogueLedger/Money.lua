@@ -172,6 +172,15 @@ local function stealthAtSend()
     return value == true or value == 1
 end
 
+local function readMoney()
+    if not GetMoney then return end
+    local ok, value = pcall(GetMoney)
+    if ok and (not issecretvalue or not issecretvalue(value)) and type(value) == "number"
+        and value >= 0 and value <= 9007199254740991 and value == math.floor(value) then
+        return value
+    end
+end
+
 local function expirePickup()
     if not lastPickup or GetTime() > lastPickup.untilTime then
         lastPickup = nil
@@ -191,7 +200,9 @@ local function stopAttempt()
 end
 
 local function inspectAvailable(now)
-    if tracker:needsWindow() and GetNumLootItems() > 0 then
+    if tracker:windowClosed() then
+        if GetNumLootItems() == 0 then tracker:verifyCollection(now) end
+    elseif tracker:needsWindow() and GetNumLootItems() > 0 then
         addon.stage("snapshot")
         matchWindow(now)
     end
@@ -239,6 +250,9 @@ local function onEvent(event, first, spellID, cast)
                 inspectAvailable(now)
                 return
             end
+            if preexistingUntil == 0 and tracker:windowClosed() then
+                inspectAvailable(now)
+            end
             offerReview(now, true)
         elseif now < preexistingUntil and GetNumLootItems() > 0 then
             addon.stage("existing")
@@ -269,7 +283,7 @@ local function onEvent(event, first, spellID, cast)
         if mouse ~= target then castMouse = mouse end
         if sent then replayUntil = 0 end
         if not victim then addon.stage("blocked") end
-        tracker:cast(now, sent, sent and stealthAtSend())
+        tracker:cast(now, sent, sent and stealthAtSend(), GetNumLootItems() == 0)
         frame:RegisterEvent("CHAT_MSG_MONEY")
         frame:RegisterEvent("LOOT_READY")
         frame:RegisterEvent("LOOT_OPENED")
@@ -282,7 +296,7 @@ local function onEvent(event, first, spellID, cast)
             if lastPickup and tick > lastPickup.untilTime then lastPickup = nil end
             if offerReview(tick) then return end
             if not tracker:waiting(tick) then stopAttempt() return end
-            if tracker:needsWindow() and tick >= nextCheck then
+            if tick >= nextCheck and (tracker:needsWindow() or tracker:windowClosed()) then
                 nextCheck = tick + 0.1
                 if not pcall(inspectAvailable, tick) then
                     addon.stage("restricted")
@@ -296,7 +310,7 @@ local function onEvent(event, first, spellID, cast)
         stopAttempt()
     elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
         addon.stage(event == "LOOT_READY" and "ready" or "opened")
-        if tracker:closedWithoutSlot() then tracker:cancel()
+        if tracker:windowClosed() then tracker:cancel()
         else matchWindow(now) end
     elseif event == "LOOT_SLOT_CLEARED" then
         if not tracker:clear(now, first) then addon.stage("otherSlot")
@@ -304,13 +318,13 @@ local function onEvent(event, first, spellID, cast)
     elseif event == "CHAT_MSG_MONEY" then
         local amount = parse(first, true)
         addon.stage(amount and "receipt" or "unknown")
-        if amount and (tracker:needsWindow() or tracker:closedWithoutSlot()) and GetNumLootItems() > 0 then
-            if tracker:closedWithoutSlot() then tracker:cancel()
+        if amount and (tracker:needsWindow() or tracker:windowClosed()) and GetNumLootItems() > 0 then
+            if tracker:windowClosed() then tracker:cancel()
             else matchWindow(now) end
         end
         -- Ignore an echo without consuming the new attempt. A later verified
         -- slot or a different receipt can still establish a separate pickup.
-        if (tracker:needsWindow() or tracker:closedWithoutSlot())
+        if (tracker:needsWindow() or tracker:windowClosed())
             and addon.repeatedPickup(lastPickup, now, amount, nil) then
             addon.stage("repeatPickup")
         else
@@ -319,20 +333,22 @@ local function onEvent(event, first, spellID, cast)
     elseif event == "LOOT_CLOSED" then
         addon.stage("closed")
         tracker:close(now)
+        -- The closing window can still report its old slot count here.
+        tracker:verifyCollection(now)
     else
         tracker:cancel()
     end
     if not tracker:waiting(now) then stopAttempt() end
 end
 
-credit = function(amount, fromSlot, fromStealth)
+credit = function(amount, fromSlot, fromStealth, fromWallet)
     local db = addon.db.ledger
     if not ready or not db.enabled or amount > 9007199254740991 - db.lifetimeCopper then return end
     -- Manual confirmations have no fromSlot flag and may refer to an older pickup.
     if fromSlot ~= nil then
         local now = GetTime()
         local source
-        if not fromStealth then source = victim end
+        if not fromStealth and not fromWallet then source = victim end
         if addon.repeatedPickup(lastPickup, now, amount, source) then
             addon.stage("repeatPickup")
             return
@@ -341,7 +357,8 @@ credit = function(amount, fromSlot, fromStealth)
         lastPickup = {amount=amount, source=victim, untilTime=now + 1.5}
     end
     db.lifetimeCopper = db.lifetimeCopper + amount
-    addon.stage(fromStealth and "stealthCredit" or (fromSlot and "slotCredit" or "credited"))
+    addon.stage(fromWallet and "walletCredit" or fromStealth and "stealthCredit"
+        or (fromSlot and "slotCredit" or "credited"))
     local recent = db.recentCopper
     for i = addon.recentLimit, 2, -1 do recent[i] = recent[i-1] end
     recent[1] = amount
@@ -360,7 +377,7 @@ function addon.setLedger(enabled)
         tracker = addon.newLedger(credit, function()
             addon.stage("skipped")
             skipped = skipped + 1
-        end)
+        end, readMoney)
         frame:SetScript("OnEvent", function(_, event, first, second, third, fourth)
             local spellID, cast
             if event == "UNIT_SPELLCAST_SENT" then

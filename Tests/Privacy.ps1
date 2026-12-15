@@ -18,17 +18,24 @@ if ($alerts -match 'RegisterEvent|print\(|RogueLedgerDB|addon\.stage|GetContaine
     -not $alerts.Contains('addon.remindersAllowed(slot, weapon)')) { throw 'Review reminder privacy' }
 if ((($manifest -match '^## SavedVariables') -join '') -ne '## SavedVariablesPerCharacter: RogueLedgerDB') { throw 'Review storage' }
 $source = ($files | ForEach-Object { Get-Content -LiteralPath (Join-Path $root $_) -Raw }) -join "`n"
-if ($source -match 'GetMoney|UnitName|GetAccount|SendChat|SendAddon|C_ChatInfo|CHAT_MSG_(?!MONEY")|RegisterAllEvents|loadstring|\bio\.|\bos\.|GetBattleNet|C_FriendList|C_Mail|C_AuctionHouse') {
+if ($source -match 'UnitName|GetAccount|SendChat|SendAddon|C_ChatInfo|CHAT_MSG_(?!MONEY")|RegisterAllEvents|loadstring|\bio\.|\bos\.|GetBattleNet|C_FriendList|C_Mail|C_AuctionHouse') {
     throw 'Unexpected API'
 }
 $money = Get-Content -LiteralPath (Join-Path $root 'Money.lua') -Raw
+if ([regex]::Matches($source, '\bGetMoney\b').Count -ne 2 -or
+    -not $money.Contains('pcall(GetMoney)') -or -not $money.Contains('end, readMoney)') -or
+    (($files | Where-Object { $_ -ne 'Ledger.lua' } | ForEach-Object {
+        Get-Content -LiteralPath (Join-Path $root $_) -Raw
+    }) -join "`n") -match 'walletBefore|walletUntil|walletVerified') {
+    throw 'Review temporary wallet verification scope'
+}
 if (-not $money.Contains('cast:match("^Cast%-")') -or
     (Get-Content -LiteralPath (Join-Path $root 'Database.lua') -Raw) -match 'lastCast|replayUntil|lastPickup' -or
     (Get-Content -LiteralPath (Join-Path $root 'Diagnostics.lua') -Raw) -match 'lastCast|replayUntil|lastPickup') {
     throw 'Review transient Pick Pocket cast markers'
 }
 if ([regex]::Matches($source, 'pcall\(IsStealthed\)').Count -ne 1 -or
-    -not $money.Contains('tracker:cast(now, sent, sent and stealthAtSend())') -or
+    -not $money.Contains('tracker:cast(now, sent, sent and stealthAtSend(), GetNumLootItems() == 0)') -or
     $money -match 'IsStealthed\(' -or
     (Get-Content -LiteralPath (Join-Path $root 'Database.lua') -Raw) -match 'stealth|receipt|castTime') {
     throw 'Review stealth sampling and retention'
