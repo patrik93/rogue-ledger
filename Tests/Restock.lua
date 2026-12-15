@@ -2,6 +2,7 @@
 local now, map, combat, resting = 2000000, 1453, false, false
 local addon, clock, popup, border, clicks = {}, nil, nil, nil, {}
 local inventory = {[6947]=1,[6949]=1}
+local unavailableItem, usable = nil, true
 local learned = {}
 C_SpellBook = {IsSpellKnown=function(id)
     assert(id==1856 or id==1857 or id==2094)
@@ -14,12 +15,14 @@ function IsResting() return resting end
 function UnitIsDeadOrGhost() return false end
 function InCombatLockdown() return combat end
 C_Map = {GetBestMapForUnit=function(unit) assert(unit=="player") return map end}
-C_Item = {GetItemCount=function(id)
+C_Item = {GetItemCount=function(id, bank, charges, reagentBank, accountBank)
+        assert(bank==false and charges==false and reagentBank==false and accountBank==false)
         if id==5140 then assert(learned[1856] or learned[1857]) end
         if id==5530 then assert(learned[2094]) end
+        if id==unavailableItem then return nil end
         return inventory[id] or 0
     end,
-    IsUsableItem=function(id) assert(id~=5140 and id~=5530) return true end,
+    IsUsableItem=function(id) assert(id~=5140 and id~=5530) return usable end,
     GetItemIconByID=function(id) return id end}
 local function noop() end
 local boxes = {}
@@ -198,4 +201,39 @@ wait(1)
 assert(popup.lines[8].text=="" and popup.lines[9].text=="")
 r=reload(addon.db)
 assert(not r.flash and not r.blinding)
+
+-- Bag quantities still count when the use action is unavailable during restocking.
+map, resting = 1453, false
+r.mode, r.highest, r.flash = "Manual", false, true
+r.selected.Instant, r.selected.Crippling = true, true
+inventory = {}
+wait(17)
+assert(popup.shown and border==2)
+usable = false
+inventory = {[6947]=3,[6949]=4,[3775]=16,[2871]=14,[3241]=12,[5140]=20}
+wait(1)
+assert(not popup.shown and border==0)
+map = 1429
+wait(2)
+assert(not popup.shown and border==0)
+
+-- An unavailable count during departure hides the old town popup.
+map = 1453
+inventory[5140] = 0
+wait(12)
+assert(popup.shown and popup.lines[1].text:find("Flash Powder",1,true))
+map, unavailableItem = 1429, 5140
+wait(1)
+assert(not popup.shown and border==0)
+unavailableItem = nil
+wait(1)
+assert(not popup.shown)
+wait(1)
+assert(popup.shown and not popup.snooze.shown and border==2)
+
+-- A loading transition cannot leave a previous shortage visible.
+map = nil
+inventory[5140] = 20
+wait(1)
+assert(not popup.shown and border==0)
 print("Restock checks passed")

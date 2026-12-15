@@ -50,10 +50,11 @@ local function quantity(ids, highest)
         local n = addon.stock(id)
         if not n then return nil end
         if n > 0 then
-            local ok, usable = pcall(C_Item.IsUsableItem, id)
-            if not ok or (issecretvalue and issecretvalue(usable)) or usable == nil then return nil end
-            if usable then
-                if highest then return n, id end
+            if highest then
+                local ok, usable = pcall(C_Item.IsUsableItem, id)
+                if not ok or (issecretvalue and issecretvalue(usable)) or usable == nil then return nil end
+                if usable then return n, id end
+            else
                 if total == 0 then icon = id end
                 total = total + n
             end
@@ -97,7 +98,6 @@ local function scan(r, now)
         if type(ids) == "number" then
             -- Reagents have no use action. Count them directly, including zero.
             count, icon = addon.stock(ids), ids
-            if count == nil then return end
         else
             count, icon = quantity(ids, r.highest)
         end
@@ -209,17 +209,24 @@ local function update(dt)
         return
     end
     local now = GetServerTime()
-    local ok, here = pcall(inTown, r)
-    if not ok or here == nil then return end
     observe(r, now)
     local current, level = scan(r, now)
-    if not current then return end
     rows = current
-    addon.setSupplyBorder(level)
+    addon.setSupplyBorder(level or 0)
+    local ok, here = pcall(inTown, r)
+    if not current or not ok or here == nil then
+        candidate = nil
+        if popup then popup:Hide() end
+        return
+    end
 
     -- Require two matching samples across a boundary to filter loading transitions.
     if here ~= town then
-        if candidate ~= here then candidate = here return end
+        if candidate ~= here then
+            candidate = here
+            if popup then popup:Hide() end
+            return
+        end
         local leaving = town and not here and r.departure and level == 2 and not r.dismissed
         if not here or town ~= nil then clearVisit(r) end
         ready = now + (town == nil and 15 or 10)

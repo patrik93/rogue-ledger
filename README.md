@@ -1,6 +1,6 @@
-# RogueLedger 0.7.20 • WoW Forever development build
+# RogueLedger 0.7.21 • WoW Forever development build
 
-Extract [RogueLedger-0.7.20-dev.zip](releases/RogueLedger-0.7.20-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.21-dev.zip](releases/RogueLedger-0.7.21-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 See [How to publish RogueLedger on CurseForge](PUBLISHING.md) for first-time setup, ZIP packaging, testing and updates.
 
@@ -18,7 +18,7 @@ Open `/rledger options` and choose **Restock reminders**. Recent tracks poisons 
 
 The default warning covers the six capitals. Allow about 10 seconds after arrival or 15 seconds after login, plus two location checks. Turn off **Capital cities only** to include other resting areas. Combat and death pause reminders. Drag the restock notification by its title. Drag either options page by its title or an empty area.
 
-- A single 30-second list shows usable bag quantities against your target (20). Yellow means five or fewer and red means two or fewer. Set individual low thresholds with the controls beside each poison. Reduce a threshold to Auto to use the shared value. The target is a shopping guide. A row clears above its low threshold.
+- A single 30-second list shows total bag quantities against your target (20). With **Count highest usable rank only** enabled, the reminder counts the first usable carried rank per poison or stone category. Yellow means five or fewer and red means two or fewer. Set individual low thresholds with the controls beside each poison. Reduce a threshold to Auto to use the shared value. The target is a shopping guide. A row clears above its low threshold.
 - **Snooze** repeats the check after five minutes by default. **Dismiss this visit** silences reminders through reload and departure. Ignoring the list leaves the minimap warning in place when the icon is enabled. A new shortage can reopen the list. Leaving with critically low stock triggers one eight-second warning even during snooze.
 - The minimap uses the more severe of the coating and stock warnings. Hover over the icon for quantities. Optional settings include sound, highest usable carried rank only, standard sharpening stones and weightstones. Elemental stones are excluded from stock counts.
 
