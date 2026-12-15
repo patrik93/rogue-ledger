@@ -1,3 +1,10 @@
+## Release packaging
+
+Create each new version archive at `releases/RogueLedger-<version>.zip`
+relative to the project root. Create `releases/` if missing. Use the
+version from `RogueLedger/RogueLedger.toc` and include only the
+`RogueLedger/` folder at the archive root.
+
 ## Security and Privacy — Mandatory Constraints
 
 Security and user privacy are fundamental project requirements.

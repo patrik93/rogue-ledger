@@ -1,6 +1,6 @@
 # RogueLedger 0.7.12 • WoW Forever development build
 
-Extract [RogueLedger-0.7.12-dev.zip](RogueLedger-0.7.12-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.12-dev.zip](releases/RogueLedger-0.7.12-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 ## Panel visibility
 
