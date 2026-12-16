@@ -53,7 +53,7 @@ jobs:
         if: github.event_name == 'push'
         env:
           CURSEFORGE_API: ${{ secrets.curseforge_api }}
-          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID || '1877731' }}
           ARCHIVE_PATH: ${{ steps.package.outputs.archive_path }}
           ADDON_VERSION: ${{ steps.package.outputs.version }}
           WOW_GAME_VERSION: ${{ steps.package.outputs.game_version }}

@@ -4,7 +4,7 @@ Extract [RogueLedger-0.7.22.zip](releases/RogueLedger-0.7.22.zip) into Forever's
 
 See [How to publish RogueLedger on CurseForge](releases/PUBLISHING.md) for first-time setup, ZIP packaging, testing and updates.
 
-For automated releases, set the `CURSEFORGE_PROJECT_ID` GitHub Actions variable to RogueLedger's numeric CurseForge project ID and use the `curseforge_api` Actions secret. Push a version tag such as `v0.7.23`. The [Publish RogueLedger workflow](.github/workflows/publish-curseforge.yml) writes `0.7.23` into the TOC inside `RogueLedger-0.7.23.zip`, uploads it to CurseForge, then attaches the same ZIP to the GitHub Release. A manual run uses the committed TOC version to build a downloadable test ZIP. For a WoW Forever compatibility update, update `Interface` before pushing the new tag.
+For automated releases, add the `curseforge_api` Actions secret. The workflow uses CurseForge project `1877731` by default. You can override it with the `CURSEFORGE_PROJECT_ID` Actions variable. Push a version tag such as `v0.7.23`. The [Publish RogueLedger workflow](.github/workflows/publish-curseforge.yml) writes `0.7.23` into the TOC inside `RogueLedger-0.7.23.zip`, uploads it to CurseForge, then attaches the same ZIP to the GitHub Release. A manual run uses the committed TOC version to build a downloadable test ZIP. For a WoW Forever compatibility update, update `Interface` before pushing the new tag.
 
 ## Panel visibility
 
