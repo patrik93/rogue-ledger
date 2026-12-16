@@ -2,7 +2,9 @@
 
 Extract [RogueLedger-0.7.21-dev.zip](releases/RogueLedger-0.7.21-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
-See [How to publish RogueLedger on CurseForge](PUBLISHING.md) for first-time setup, ZIP packaging, testing and updates.
+See [How to publish RogueLedger on CurseForge](releases/PUBLISHING.md) for first-time setup, ZIP packaging, testing and updates.
+
+For automated releases, set the `CURSEFORGE_PROJECT_ID` GitHub Actions variable to RogueLedger's numeric CurseForge project ID and use the `curseforge_api` Actions secret. Push a tag matching the TOC version, such as `v0.7.22` for `0.7.22`. The [Publish RogueLedger workflow](.github/workflows/publish-curseforge.yml) builds one ZIP, uploads it to CurseForge, then attaches the same ZIP to the GitHub Release. A manual run builds a downloadable ZIP for testing. For a WoW Forever compatibility update, update `Interface` and bump `Version` before pushing the new tag.
 
 ## Panel visibility
 
@@ -116,6 +118,7 @@ Other ambiguous receipts may still appear for manual review. Left-click to confi
 
 - Check a bare main hand, then a bare off hand with a different poison. Each click should start application to exactly one weapon. A loose targeting cursor or a need to open the character panel is a failed test. Verify replacement, cancellation, combat, a weapon swap and a depleted stack.
 - Run `/rledger check` and compare the total before and after a pickup with auto-loot on and off. Check an untouched pocket, a failed cast and a subsequent corpse separately. If the total stays at zero, enable `/rledger debug` before one pickup, run `/rledger status` and `/rledger debug show`, then turn debugging off. Confirm that hiding the strip preserves tracking and that a reload preserves totals.
-- For development, run `Tests/Privacy.ps1` from PowerShell. With an available Lua 5.1 interpreter, run each of `Tests/Foundation.lua`, `Tests/Poisons.lua`, `Tests/Actions.lua`, `Tests/Minimap.lua`, `Tests/Options.lua`, `Tests/Reminders.lua` and `Tests/Ledger.lua` separately from the project root. They use synthetic inputs. The button tests inspect attributes and cannot simulate Blizzard's protected action handling.
+- For local development, run `Tests/Privacy.ps1` from PowerShell. With an available Lua 5.1 interpreter, run each of `Tests/Foundation.lua`, `Tests/Poisons.lua`, `Tests/Actions.lua`, `Tests/Minimap.lua`, `Tests/Options.lua`, `Tests/Reminders.lua` and `Tests/Ledger.lua` separately from the project root. They use synthetic inputs. The button tests inspect attributes and cannot simulate Blizzard's protected action handling.
+- On Linux, run `bash Tests/Release.sh` to test ZIP contents, tag validation, and both publishing paths with simulated responses. GitHub Actions runs the same shell tests before packaging.
 
 See the [implementation tracker](RogueLedger-plan.md) for outstanding client checks and the saved field allowlist.
