@@ -1,10 +1,10 @@
-# RogueLedger 0.7.21 • WoW Forever development build
+# RogueLedger 0.7.22 • WoW Forever
 
-Extract [RogueLedger-0.7.21-dev.zip](releases/RogueLedger-0.7.21-dev.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.22.zip](releases/RogueLedger-0.7.22.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 See [How to publish RogueLedger on CurseForge](releases/PUBLISHING.md) for first-time setup, ZIP packaging, testing and updates.
 
-For automated releases, set the `CURSEFORGE_PROJECT_ID` GitHub Actions variable to RogueLedger's numeric CurseForge project ID and use the `curseforge_api` Actions secret. Push a tag matching the TOC version, such as `v0.7.22` for `0.7.22`. The [Publish RogueLedger workflow](.github/workflows/publish-curseforge.yml) builds one ZIP, uploads it to CurseForge, then attaches the same ZIP to the GitHub Release. A manual run builds a downloadable ZIP for testing. For a WoW Forever compatibility update, update `Interface` and bump `Version` before pushing the new tag.
+For automated releases, set the `CURSEFORGE_PROJECT_ID` GitHub Actions variable to RogueLedger's numeric CurseForge project ID and use the `curseforge_api` Actions secret. Push a version tag such as `v0.7.23`. The [Publish RogueLedger workflow](.github/workflows/publish-curseforge.yml) writes `0.7.23` into the TOC inside `RogueLedger-0.7.23.zip`, uploads it to CurseForge, then attaches the same ZIP to the GitHub Release. A manual run uses the committed TOC version to build a downloadable test ZIP. For a WoW Forever compatibility update, update `Interface` before pushing the new tag.
 
 ## Panel visibility
 

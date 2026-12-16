@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
 fail() {
     printf '%s\n' "$1" >&2
     exit 1
@@ -16,14 +18,16 @@ package() {
         fail 'RogueLedger.toc must declare one Version and one Interface.'
     fi
 
-    version=${versions[0]}
+    if [[ ${GITHUB_EVENT_NAME:-} == push ]]; then
+        [[ ${GITHUB_REF:-} == refs/tags/v* ]] || fail 'A release push must use a version tag starting with v.'
+        version=${GITHUB_REF#refs/tags/v}
+    else
+        version=${versions[0]}
+    fi
     interface=${interfaces[0]}
-    [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]] || fail 'Invalid TOC Version.'
+    [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+([.-][a-zA-Z0-9]+)*)?$ ]] || fail 'Invalid addon version. Use a version such as 0.7.22 or 0.7.22-beta.1.'
     [[ $interface =~ ^([1-9][0-9]?)([0-9]{2})([0-9]{2})$ ]] || fail 'Invalid TOC Interface.'
     printf -v game_version '%d.%d.%d' "${BASH_REMATCH[1]}" "$((10#${BASH_REMATCH[2]}))" "$((10#${BASH_REMATCH[3]}))"
-    if [[ ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_REF:-} != "refs/tags/v$version" ]]; then
-        fail "The release tag must match the TOC version (v$version)."
-    fi
 
     if [[ ${version,,} =~ -(beta|rc)([.-]?[0-9]+)?$ ]]; then
         release_type=beta
@@ -37,6 +41,9 @@ package() {
     archive_path="releases/$archive_name"
     mkdir -p releases
     git archive --format=zip --output="$archive_path" HEAD -- RogueLedger/
+    if [[ ${GITHUB_EVENT_NAME:-} == push ]]; then
+        python3 "$script_dir/stamp-toc.py" "$archive_path" "$version"
+    fi
     printf '%s\n' \
         "archive_name=$archive_name" "archive_path=$archive_path" "version=$version" \
         "game_version=$game_version" "release_type=$release_type" >> "$GITHUB_OUTPUT"
