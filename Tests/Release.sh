@@ -18,7 +18,7 @@ expect_failure() {
 
 git init -q
 mkdir RogueLedger
-printf '## Interface: 16009\r\n## Version: 1.2.3-beta.1\r\n' > RogueLedger/RogueLedger.toc
+printf '## Interface: 16009\r\n## Version: 0.1.0-dev\r\n' > RogueLedger/RogueLedger.toc
 printf 'synthetic addon data\n' > RogueLedger/.fixture
 printf 'outside the addon\n' > unrelated.txt
 git add RogueLedger unrelated.txt
@@ -26,7 +26,8 @@ git -c user.name='Release Fixture' -c user.email='fixture' -c commit.gpgsign=fal
 printf 'untracked data\n' > RogueLedger/untracked.txt
 
 export GITHUB_OUTPUT="$fixture/outputs" GITHUB_EVENT_NAME=push GITHUB_REF=refs/tags/v1.2.3-beta.1
-expect_failure 'The release tag must match' env GITHUB_REF=refs/tags/v0.0.0 bash "$release_script" package
+expect_failure 'Invalid addon version' env GITHUB_REF=refs/tags/v1.2 bash "$release_script" package
+expect_failure 'must use a version tag' env GITHUB_REF=refs/heads/main bash "$release_script" package
 bash "$release_script" package
 grep -Fxq 'game_version=1.60.9' "$GITHUB_OUTPUT"
 grep -Fxq 'release_type=beta' "$GITHUB_OUTPUT"
@@ -34,6 +35,14 @@ grep -Fxq 'archive_path=releases/RogueLedger-1.2.3-beta.1.zip' "$GITHUB_OUTPUT"
 archive='releases/RogueLedger-1.2.3-beta.1.zip'
 diff -u <(printf '%s\n' 'RogueLedger/' 'RogueLedger/.fixture' 'RogueLedger/RogueLedger.toc') <(unzip -Z1 "$archive" | sort)
 unzip -tq "$archive"
+diff -u <(printf '## Interface: 16009\r\n## Version: 1.2.3-beta.1\r\n') <(unzip -p "$archive" RogueLedger/RogueLedger.toc)
+git diff --exit-code -- RogueLedger/RogueLedger.toc
+original_hash=$(sha256sum "$archive")
+bash "$release_script" package
+[[ $(sha256sum "$archive") == "$original_hash" ]]
+
+GITHUB_EVENT_NAME=workflow_dispatch bash "$release_script" package
+diff -u <(git show HEAD:RogueLedger/RogueLedger.toc) <(unzip -p releases/RogueLedger-0.1.0-dev.zip RogueLedger/RogueLedger.toc)
 
 curl() {
     local header arg metadata=''
