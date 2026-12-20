@@ -1,5 +1,6 @@
 -- Synthetic WoW event adapter. No game client, saved files or chat history.
-local addon = {db = {ledger = {visible = true, enabled = true, lifetimeCopper = 0, recentCopper = {}}}}
+local addon = {db = {ledger = {visible = true, enabled = true, lifetimeCopper = 0, recentCopper = {},
+    lifetimeVendorCopper = 0, recentVendorCopper = {}}}}
 local ledger = addon.db.ledger
 local now, open, dead, player, split, source = 0, false, false, false, false, "Creature-1"
 local subscriptions, scripts, visible = {}, {}, false
@@ -40,6 +41,7 @@ addon.sectionWidth, addon.drag, addon.stage = noOp, noOp, noOp
 Enum = {LootSlotType = {Money = 2}}
 GOLD_AMOUNT, SILVER_AMOUNT, COPPER_AMOUNT = "%d Gold", "%d Silver", "%d Copper"
 YOU_LOOT_MONEY = "You loot %s."
+LOOT_MONEY_SPLIT = "Your share of the loot is %s."
 function GetTime() return now end
 function GetNumLootItems() return open and 1 or 0 end
 function GetLootSlotType() return 2 end
@@ -308,10 +310,12 @@ for _, conflict in ipairs({"other", "multiple", "amount"}) do
 end
 source = "Creature-1"
 pocket()
+function IsStealthed() return false end
 event("CHAT_MSG_MONEY", "You loot 9 Copper.")
 assert(ledger.lifetimeCopper == 548)
 event("LOOT_SLOT_CLEARED", 1)
 assert(ledger.lifetimeCopper == 557)
+function IsStealthed() return true end
 -- Exercise the normal credit path with distinct amounts, including a repeat.
 open = false
 for _, amount in ipairs({12, 31, 31, 88, 14}) do
@@ -389,6 +393,7 @@ event(sent, "player", nil, nil, 921)
 event(success, "player", "Cast-test-6", 921)
 event("CHAT_MSG_MONEY", "You loot 17 Copper.")
 assert(ledger.lifetimeCopper == 794)
+function IsStealthed() return false end
 -- The verified window can close before the coin message, without a slot clear.
 now = now + 2
 source = current
@@ -459,4 +464,323 @@ for _, scenario in ipairs({"unchanged", "wrong", "stale", "newWindow"}) do
     assert(ledger.lifetimeCopper == 821)
 end
 assert(not ledger.walletBefore and not ledger.walletUntil and not ledger.walletVerified)
+
+-- A party receipt cannot validate a coincidentally matching wallet change.
+now = now + 2
+pocket()
+balance = balance + 9
+event("CHAT_MSG_MONEY", "Your share of the loot is 9 Copper.")
+open = false
+event("LOOT_CLOSED")
+now = now + 0.5
+scripts.OnUpdate()
+assert(not review.shown and ledger.lifetimeCopper == 821)
+
+-- Forever can keep loot sources readable while hiding unit identity in an instance.
+local secret = setmetatable({}, {__index = function() error("synthetic restricted GUID") end})
+function issecretvalue(value) return value == secret end
+function UnitGUID() return secret end
+function UnitTokenFromGUID() return nil end
+now = now + 2
+pocket()
+event("CHAT_MSG_MONEY", secret)
+event("CHAT_MSG_MONEY", "Your share of the loot is 9 Copper.")
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+event("LOOT_CLOSED")
+assert(review.shown and ledger.lifetimeCopper == 821 and not subscriptions.CHAT_MSG_MONEY)
+review.scripts.OnClick(review, "LeftButton")
+review.scripts.OnClick(review, "LeftButton")
+assert(not review.shown and ledger.lifetimeCopper == 830 and ledger.recentCopper[1] == 9)
+assert(widget.rows[1].value == "+0g 0s 9c")
+
+-- A close without a receipt or slot clear can reach review if the balance
+-- changes by exactly the amount offered by a readable creature source.
+function UnitGUID() error("synthetic instance restriction") end
+now = now + 2
+pocket()
+event("UNIT_SPELLCAST_SENT", "player", nil, nil, 921)
+event(success, "player", "Cast-review-overlap", 921)
+balance = balance + 9
+open = false
+event("LOOT_CLOSED")
+assert(review.shown and ledger.lifetimeCopper == 830 and not subscriptions.LOOT_CLOSED)
+review.scripts.OnClick(review, "RightButton")
+
+-- A hidden source, wrong delta, or group receipt cannot use this fallback.
+for _, scenario in ipairs({"hidden", "mismatch", "share"}) do
+    source = scenario == "hidden" and secret or "Creature-1"
+    now = now + 2
+    pocket()
+    balance = balance + (scenario == "mismatch" and 8 or 9)
+    if scenario == "share" then event("CHAT_MSG_MONEY", "Your share of the loot is 9 Copper.") end
+    open = false
+    event("LOOT_CLOSED")
+    now = now + 0.5
+    if scripts.OnUpdate then scripts.OnUpdate() end
+    assert(not review.shown and ledger.lifetimeCopper == 830)
+end
+source = "Creature-1"
+
+-- A readable personal receipt without a slot still requires confirmation.
+now, open = now + 2, false
+event(sent, "player", nil, nil, 921)
+event(success, "player", nil, 921)
+event("CHAT_MSG_MONEY", "You loot 11 Copper.")
+now = now + 0.4
+scripts.OnUpdate()
+assert(review.shown and ledger.lifetimeCopper == 830)
+review.scripts.OnClick(review, "RightButton")
+assert(not review.shown and ledger.lifetimeCopper == 830)
+
+-- A restricted unit classification cannot cancel an otherwise valid attempt
+-- or permit reading the unit's GUID. A collected slot goes to manual review.
+function UnitIsPlayer() error("synthetic classification restriction") end
+local guidReads = 0
+function UnitGUID() guidReads = guidReads + 1 return "Creature-1" end
+now = now + 2
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(guidReads == 0 and review.shown and ledger.lifetimeCopper == 830)
+review.scripts.OnClick(review, "RightButton")
+function UnitIsPlayer() return false end
+current, source = "Creature-1", "Creature-1"
+
+-- The group window closes while the client still exposes its slot count.
+-- Its receipts and clears are ignored, and the next open can be matched.
+now, open = now + 2, true
+event(sent, "player", nil, nil, 921)
+event(success, "player", "Cast-overlap", 921)
+event("LOOT_READY")
+event("LOOT_SLOT_CLEARED", 1)
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+event("LOOT_CLOSED")
+scripts.OnUpdate()
+assert(not review.shown and ledger.lifetimeCopper == 830 and subscriptions.LOOT_OPENED)
+event("LOOT_OPENED")
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 839 and not subscriptions.LOOT_OPENED)
+
+-- A later success cannot confirm a slot from an older provisional attempt.
+now, open = now + 2, false
+event(sent, "player", nil, nil, 921)
+open = true
+event("LOOT_READY")
+event(sent, "player", nil, nil, 921)
+event(success, "player", "Cast-second-send", 921)
+event("LOOT_SLOT_CLEARED", 1)
+open = false
+event("LOOT_CLOSED")
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+now = now + 0.4
+scripts.OnUpdate()
+assert(ledger.lifetimeCopper == 839 and not review.shown)
+
+-- An unavailable read can recover when the loot snapshot becomes readable.
+now, open = now + 2, false
+event(sent, "player", nil, nil, 921)
+event(success, "player", "Cast-recovery", 921)
+function GetNumLootItems() return secret end
+function GetLootSlotType() error("synthetic slot restriction") end
+event("LOOT_READY")
+assert(subscriptions.LOOT_OPENED)
+function GetNumLootItems() return open and 1 or 0 end
+open = true
+event("LOOT_READY")
+assert(subscriptions.LOOT_OPENED)
+function GetLootSlotType() return 2 end
+event("LOOT_SLOT_CHANGED", 1)
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 848 and not subscriptions.LOOT_OPENED)
+
+-- A restricted source can offer a collected amount for manual review.
+function GetLootSourceInfo() return secret end
+now = now + 2
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 848 and review.shown)
+review.scripts.OnClick(review, "RightButton")
+
+-- A restricted count at send is not proof of an old window. Keep this
+-- attempt review-only, even if a personal receipt arrives after close.
+function GetNumLootItems() return secret end
+now = now + 2
+event(sent, "player", nil, nil, 921)
+event(success, "player", "Cast-secret-count", 921)
+event("LOOT_READY")
+event("LOOT_CLOSED")
+event("CHAT_MSG_MONEY", "You loot 12 Copper.")
+now = now + 0.4
+scripts.OnUpdate()
+assert(ledger.lifetimeCopper == 848 and review.shown)
+review.scripts.OnClick(review, "RightButton")
+
+-- Group shares require a loot event with an unavailable snapshot and never
+-- credit automatically. Ignore a lookalike or a second split.
+now = now + 2
+event(sent, "player", nil, nil, 921)
+event(success, "player", "Cast-share", 921)
+event("CHAT_MSG_MONEY", "Your share of the loot is 99 Copper.")
+event("LOOT_READY")
+event("CHAT_MSG_MONEY", "Your share of the loot is 14 Copper. (guild bank)")
+event("CHAT_MSG_MONEY", "Your share of the loot is 13 Copper.")
+event("CHAT_MSG_MONEY", "Your share of the loot is 17 Copper.")
+now = now + 0.4
+scripts.OnUpdate()
+assert(ledger.lifetimeCopper == 848 and review.shown)
+review.scripts.OnClick(review, "LeftButton")
+assert(ledger.lifetimeCopper == 861 and ledger.recentCopper[1] == 13)
+
+assert(not addon.recordPickup(0) and not addon.recordPickup(1.5))
+assert(not addon.recordPickup(9007199254740991))
+assert(addon.recordPickup(125) and ledger.lifetimeCopper == 986)
+assert(ledger.recentCopper[1] == 125 and not subscriptions.LOOT_SLOT_CHANGED)
+
+-- A public mapping for the exact loot source can verify a living target
+-- even when reading that target's GUID directly is restricted.
+function GetNumLootItems() return open and 1 or 0 end
+function GetLootSourceInfo() return source, 0 end
+function UnitGUID() return secret end
+local mappedUnit = "target"
+function UnitTokenFromGUID(id) assert(id == source) return mappedUnit end
+now = now + 2
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 995 and not review.shown)
+
+-- Retry the source at close. An exact balance change can count automatically
+-- once the mapping becomes available, even without a slot clear or receipt.
+now, mappedUnit = now + 2, nil
+pocket()
+open, mappedUnit = false, "target"
+balance = balance + 9
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 1004 and not review.shown)
+
+-- A mapping cannot promote a corpse to a verified living source.
+now, dead = now + 2, true
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 1004 and not review.shown)
+
+-- A fresh Pick Pocket coin slot can count immediately if the player is still
+-- stealthed at collection, even when the exact creature's live token is hidden.
+function IsStealthed() return true end
+now, dead, mappedUnit = now + 2, false, nil
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+assert(ledger.lifetimeCopper == 1013 and not review.shown)
+event("LOOT_CLOSED")
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+assert(ledger.lifetimeCopper == 1013)
+
+-- An exact receipt or exact balance change can supply the collection proof.
+now = now + 2
+pocket()
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+assert(ledger.lifetimeCopper == 1022 and not review.shown)
+now = now + 2
+pocket()
+open = false
+balance = balance + 9
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 1031 and not review.shown)
+
+-- Stealth alone does not count unrelated loot or coins from a known corpse.
+now, dead, mappedUnit = now + 2, true, "target"
+event("LOOT_READY")
+event("CHAT_MSG_MONEY", "You loot 9 Copper.")
+assert(ledger.lifetimeCopper == 1031)
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 1031 and not review.shown)
+
+-- Collection can arrive before success. Keep the amount provisional until
+-- that same attempt is confirmed and ignore later duplicate notifications.
+now, open, dead, mappedUnit = now + 2, false, false, nil
+event(sent, "player", nil, nil, 921)
+open = true
+event("LOOT_READY")
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 1031)
+event(success, "player", "Cast-stealth-before-success", 921)
+assert(ledger.lifetimeCopper == 1040 and not subscriptions.LOOT_CLOSED)
+
+-- Pick Pocket loot can pay coins immediately, then clear the item slots.
+-- Use each item's stack size, skip uncollected/different-source slots, and
+-- attach delayed prices to the correct row even after another pickup.
+local loot
+Enum.LootSlotType.Item = 1
+function GetNumLootItems() return open and #loot or 0 end
+function GetLootSlotType(index) return loot[index].id and 1 or 2 end
+function GetLootSlotInfo(index)
+    local slot = loot[index]
+    return nil, slot.label, slot.quantity
+end
+function GetLootSourceInfo(index) return loot[index].source or source, 0 end
+function GetLootSlotLink(index) return ("|Hitem:%d|h[synthetic item]|h"):format(loot[index].id) end
+local vendorPrices, priceReads, callbacks = {[701]=12, [705]=5}, {}, {}
+C_Item = {GetItemInfo = function(id)
+    priceReads[id] = (priceReads[id] or 0) + 1
+    return unpack({[11]=vendorPrices[id]}, 1, 11)
+end}
+Item = {CreateFromItemID = function(_, id)
+    return {ContinueOnItemLoad = function(_, callback) callbacks[id] = callback end}
+end}
+mappedUnit = "target"
+loot = {{label="1 Copper"}, {id=701, quantity=4}, {id=702, quantity=3},
+    {id=703, quantity=1, source="Creature-89"}, {id=704, quantity=1}}
+now = now + 2
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+assert(ledger.lifetimeCopper == 1041 and ledger.recentVendorCopper[1] == 0)
+loot[2].quantity = 2
+event("LOOT_SLOT_CHANGED", 2)
+event("LOOT_SLOT_CLEARED", 2)
+event("LOOT_SLOT_CLEARED", 2)
+event("LOOT_SLOT_CLEARED", 3)
+event("LOOT_SLOT_CLEARED", 4)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeVendorCopper == 24 and ledger.recentVendorCopper[1] == 24)
+assert(priceReads[701] == 1 and not priceReads[703] and not priceReads[704])
+assert(widget.rows[1].value == "+0g 0s 1c (+0g 0s 24c)")
+
+-- An item-only pickup still gets a row. A late price for the previous pickup
+-- changes that older row and the vendor total, leaving the coin total intact.
+loot = {{id=705, quantity=2}}
+now = now + 2
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeCopper == 1041 and ledger.recentCopper[1] == 0)
+assert(ledger.recentVendorCopper[1] == 10 and ledger.lifetimeVendorCopper == 34)
+assert(widget.rows[1].value == "(+0g 0s 10c)")
+vendorPrices[702] = 7
+callbacks[702]()
+assert(ledger.lifetimeCopper == 1041 and ledger.lifetimeVendorCopper == 55)
+assert(ledger.recentVendorCopper[1] == 10 and ledger.recentVendorCopper[2] == 45)
+
+-- A failed cast and a normal corpse cannot record an item value.
+now, open = now + 2, false
+event(sent, "player", nil, nil, 921)
+open = true
+event("LOOT_READY")
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+now = now + 0.6
+scripts.OnUpdate()
+assert(ledger.lifetimeVendorCopper == 55)
+now, dead = now + 2, true
+pocket()
+event("LOOT_SLOT_CLEARED", 1)
+event("LOOT_CLOSED")
+assert(ledger.lifetimeVendorCopper == 55)
 print("Ledger synthetic event tests passed")

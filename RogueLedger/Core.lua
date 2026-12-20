@@ -9,6 +9,7 @@ local help = {
     {"poisons", "Toggle the weapon coating panel and module."},
     {"money", "Show or hide Pocket Money."},
     {"ledger", "Toggle Pick Pocket income tracking."},
+    {"record <copper>", "Record a confirmed Pick Pocket pickup you saw in game."},
     {"status", "Show module status and saved Pick Pocket copper."},
     {"lock", "Lock or unlock frame movement."},
     {"center", "Reset the saved panel and reminder positions."},
@@ -53,6 +54,16 @@ local function command(input)
         return
     elseif input == "money" then
         addon.toggleMoney()
+    elseif input == "record" or input:match("^record ") then
+        local digits = input:match("^record (%d+)$")
+        if not digits or #digits > 16 or tonumber(digits) == 0 then
+            print("Enter the confirmed pickup in copper, for example /rledger record 125.")
+        elseif addon.recordPickup(tonumber(digits)) then
+            print("Pick Pocket pickup recorded.")
+        else
+            print("Could not record pickup. Check that the ledger is enabled and the amount fits.")
+        end
+        return
     elseif input == "lock" then
         db.locked = not db.locked
         print(db.locked and "Frames locked." or "Shift-drag to move.")
@@ -70,6 +81,9 @@ local function command(input)
     end
     print("Poisons", state(db.poisons), "Ledger", addon.moneyStatus())
     print("Saved Pick Pocket copper", db.ledger.lifetimeCopper)
+    if db.ledger.lifetimeVendorCopper > 0 then
+        print("Saved Pick Pocket item value in copper", db.ledger.lifetimeVendorCopper)
+    end
 end
 
 frame:RegisterEvent("ADDON_LOADED")

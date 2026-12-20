@@ -1,6 +1,6 @@
-# RogueLedger 0.7.22 • WoW Forever
+# RogueLedger 0.7.30 • WoW Forever
 
-Extract [RogueLedger-0.7.22.zip](releases/RogueLedger-0.7.22.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
+Extract [RogueLedger-0.7.30.zip](releases/RogueLedger-0.7.30.zip) into Forever's Interface/AddOns folder. The result should contain `Interface/AddOns/RogueLedger/RogueLedger.toc`. Restart the client after first installation and enable RogueLedger on a rogue. The manifest targets interface 16001. The minimap and ledger updates still need in-game verification.
 
 See [How to publish RogueLedger on CurseForge](releases/PUBLISHING.md) for first-time setup, ZIP packaging, testing and updates.
 
@@ -84,19 +84,24 @@ Shift-drag either hand header or the amount to move the combined panel. Holding 
 
 ## Pick Pocket
 
-The right side of the panel shows lifetime income under **Pocket Money**. **Recent** shows four rows, newest at the top in green. Unused rows stay blank. Each credited pickup moves older entries down, dropping only the oldest once full. Repeated success events for the same Pick Pocket cast are ignored. For 1.5 seconds after an automatic credit, a second macro press cannot count the same amount again without a verified different NPC. This can miss a genuine equal pickup if its source is unavailable. A verified different NPC can pay the same amount immediately. The total and up to four amounts are saved per character. Hover to see the same history and unconfirmed attempts since reload. The total excludes item value and later box contents.
+The right side of the panel shows lifetime coins under **Pocket Money**. **Recent** shows four pickups, newest at the top in green. Each row shows the collected coins and the item value in parentheses, for example **1c (+24c)**. The item value uses the NPC sell price per item and the collected stack size. The tooltip shows lifetime item value separately from coins. Box contents opened later are excluded.
 
-The ledger checks a living target or mouseover NPC. After Pick Pocket succeeds, a verified coin amount counts when that slot clears and the window closes, even without a separate chat receipt. After a macro changes targets it can also verify the coin source through a live nameplate. It preserves an earlier open pickup during repeated presses.
+Repeated success events for the same Pick Pocket cast are ignored. For 1.5 seconds after an automatic credit, a second macro press cannot count the same amount again without a verified different NPC. This can miss a genuine equal pickup if its source is unavailable. A verified different NPC can pay the same amount immediately. The tooltip also shows unconfirmed attempts since reload.
 
-When no verified slot is available, a personal money receipt qualifies immediately if Pick Pocket was sent while stealthed, succeeded and the receipt arrived within 1.5 seconds after success. Attacking after sending is fine. A known conflicting source, multiple coin slots or a mismatched amount blocks credit. An unrelated source-free pickup in this short window can still be counted incorrectly. Debug mode labels the fallback “Credited by stealth and receipt timing”.
+The per-character ledger saves `lifetimeCopper` for collected coin, `lifetimeVendorCopper` for collected item vendor value, and up to four pickup amounts in `recentCopper` and `recentVendorCopper`. Item identifiers, links, stack sizes, and NPC identifiers are used only while matching or valuing the pickup.
 
-Other ambiguous receipts may still appear for manual review. Left-click to confirm or right-click to skip. Only the latest unresolved prompt is shown. Missed spell events and unsupported localizations can still cause missed pickups.
+The ledger checks a living target or mouseover NPC. After Pick Pocket succeeds, a verified coin amount counts when that slot clears and the window closes, even without a separate chat receipt. When the game maps the exact coin source to a target, mouseover, or nameplate, the ledger can verify the living NPC through that mapping and retry the check at collection or close. It preserves an earlier open pickup during repeated presses. If unrelated loot is already open when you cast, the ledger waits for a fresh coin slot and ignores receipts from the older window.
+
+After a successful Pick Pocket cast that began with no loot open, a fresh creature coin slot can count immediately if you are still stealthed when the game confirms collection. The ledger can use a cleared coin slot, an exact personal receipt, or an exact short-lived balance change. When no verified slot is available, a personal money receipt also qualifies if Pick Pocket was sent while stealthed, succeeded and the receipt arrived within 1.5 seconds after success. A known conflicting source, multiple coin slots or a mismatched amount blocks credit. An unrelated source-free pickup in this short window can still be counted incorrectly.
+
+When Forever restricts loot or NPC details, a personal receipt or a collected coin slot can appear for manual review after a successful Pick Pocket. If the slot-clear event is missing, a readable creature coin offer can still reach review when it exactly matches a short-lived balance change. A group-share receipt can also appear for review if the cast produced a loot event and the slot could not be verified. Left-click to add a confirmed pickup to Recent or right-click to skip. If you saw the amount but the ledger missed it, enter it in copper with `/rledger record 125` for 1 silver and 25 copper.
 
 ## Commands
 
 | Command | Effect |
 |---|---|
 | `/rledger` | List available commands and short descriptions |
+| `/rledger record <copper>` | Record a confirmed Pick Pocket pickup the ledger missed |
 | `/rledger status` | Show module status and saved copper locally |
 | `/rledger options` | Open or close RogueLedger settings |
 | `/rledger stones` | Check recognized bag stock, usability, hand types and matching icon counts locally. No debug mode required. |

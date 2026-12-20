@@ -15,7 +15,7 @@ function addon.repeatedPickup(previous, now, amount, verifiedSource)
 end
 
 -- At most one live attempt. All events are reduced to gameplay facts first.
-function addon.newLedger(credit, skip, readMoney)
+function addon.newLedger(credit, skip, readMoney, reviewCollected)
     local pending
     local tracker = {}
     function tracker:cancel()
@@ -27,7 +27,7 @@ function addon.newLedger(credit, skip, readMoney)
     function tracker:cast(now, provisional, stealthed, beforeLoot)
         self:cancel()
         pending = { deadline = now + 2, confirmed = not provisional,
-            stealthAtSend = provisional and stealthed == true }
+            stealthAtSend = provisional and stealthed == true, freshCast = provisional and beforeLoot }
         if beforeLoot and readMoney then
             pending.walletBefore = readMoney()
             if pending.walletBefore then pending.walletUntil = now + 1.5 end
@@ -46,11 +46,43 @@ function addon.newLedger(credit, skip, readMoney)
     function tracker:windowClosed()
         return pending and pending.closed
     end
+    function tracker:hasOpenConfirmedSlot()
+        return pending and pending.confirmed and (pending.slot or pending.itemWindow) and not pending.closed
+    end
+    function tracker:holdItemWindow()
+        pending.itemWindow = true
+        self:requireSource()
+        if pending.confirmed then pending.deadline = nil end
+    end
+    function tracker:completeItemPickup()
+        if not pending or not pending.confirmed or pending.slot or pending.paid then return false end
+        pending = nil
+        return true
+    end
+    function tracker:needsSourceCheck()
+        return pending and pending.reviewOnly and not pending.manualOnly and not pending.closed
+    end
+    function tracker:verifySource()
+        pending.reviewOnly = nil
+    end
     -- Unresolved sources can still be verified later, but never by timing alone.
     function tracker:requireSource()
         if pending then
             pending.stealthAtSend, pending.stealthUntil = false, nil
         end
+    end
+    function tracker:discardWallet()
+        pending.walletBefore, pending.walletUntil, pending.walletVerified = nil, nil, nil
+        pending.walletBlocked = true
+    end
+    function tracker:requireFreshSlot()
+        self:discardWallet()
+        pending.requireSlot = true
+    end
+    function tracker:requireReview()
+        self:requireSource()
+        self:discardWallet()
+        pending.manualOnly = true
     end
     function tracker:observeAmount(amount)
         if not pending or not amount then return end
@@ -65,7 +97,7 @@ function addon.newLedger(credit, skip, readMoney)
             return amount
         end
     end
-    function tracker:match(now, slot, amount)
+    function tracker:match(now, slot, amount, reviewOnly, reviewWallet)
         if not self:waiting(now) then return end
         if not slot or pending.closed then return self:cancel() end
         if (pending.slot and slot ~= pending.slot) or (pending.amount and amount and pending.amount ~= amount) then
@@ -75,9 +107,16 @@ function addon.newLedger(credit, skip, readMoney)
             if not amount or amount ~= pending.amount then return self:cancel() end
             pending.exactReceipt = true
         end
+        if not pending.slot or not reviewOnly then pending.reviewOnly = reviewOnly end
+        -- A readable creature source can support manual review with the
+        -- pre-loot sample even when the client hides the live NPC identity.
+        if pending.reviewOnly and not reviewWallet then
+            pending.walletBefore, pending.walletUntil = nil, nil
+        end
         pending.slot, pending.amount = slot, amount or pending.amount
         if amount then
-            if not pending.slotAmount and not pending.walletBefore and not pending.paid and readMoney then
+            if not pending.reviewOnly and not pending.walletBlocked and not pending.slotAmount and not pending.walletBefore
+                and not pending.paid and readMoney then
                 pending.walletBefore = readMoney()
                 if pending.walletBefore then pending.walletUntil = now + 0.75 end
             end
@@ -92,22 +131,32 @@ function addon.newLedger(credit, skip, readMoney)
         local collectedSlot = pending.cleared and pending.closed and pending.slotAmount
         local collectedReceipt = pending.paid and
             (pending.cleared or (pending.closed and pending.exactReceipt))
-        if not collectedSlot and not collectedReceipt and not pending.walletVerified then return end
+        if not collectedSlot and not collectedReceipt and not pending.walletVerified
+            and not pending.stealthCollected then return end
         local amount = pending.amount
         local fromSlot = not pending.paid
         local fromWallet = not collectedSlot and not collectedReceipt and pending.walletVerified
+        local stealthCollected = pending.stealthCollected
+        local reviewOnly = pending.manualOnly or (pending.reviewOnly and not stealthCollected)
         pending = nil
-        credit(amount, fromSlot, nil, fromWallet)
+        if reviewOnly then reviewCollected(amount, fromWallet)
+        else credit(amount, fromSlot, nil, fromWallet, stealthCollected) end
     end
-    function tracker:verifyCollection(now)
+    local function markStealthCollection(stealthed)
+        if stealthed and pending.freshCast and pending.slotAmount and not pending.manualOnly then
+            pending.stealthCollected = true
+        end
+    end
+    function tracker:verifyCollection(now, lootSignaled, stealthed)
         if not self:waiting(now) or not pending.closed or not pending.slotAmount
-            or not pending.walletBefore then return end
+            or not pending.walletBefore or (pending.reviewOnly and not lootSignaled) then return end
         local current = readMoney()
         if current == pending.walletBefore then return end
         local delta = current and current - pending.walletBefore
         pending.walletBefore, pending.walletUntil = nil, nil
         if delta ~= pending.slotAmount then return end
         pending.walletVerified = true
+        markStealthCollection(stealthed)
         settle()
     end
     function tracker:confirm(now)
@@ -119,19 +168,27 @@ function addon.newLedger(credit, skip, readMoney)
         end
         if not pending.closed then
             pending.deadline = nil
-            if not pending.slot then pending.deadline = now + 2 end
+            if not pending.slot and not pending.itemWindow then pending.deadline = now + 2 end
         end
         settle()
         return true
     end
-    function tracker:clear(now, slot)
+    function tracker:clear(now, slot, stealthed)
         if not self:waiting(now) or pending.closed or not pending.slot or slot ~= pending.slot then return false end
         pending.cleared = true
+        markStealthCollection(stealthed)
         settle()
         return true
     end
-    function tracker:receipt(now, amount)
+    function tracker:receipt(now, amount, groupShare, stealthed)
         if not self:waiting(now) then return end
+        if pending.requireSlot and not pending.slot then return end
+        if groupShare then
+            -- A share can come from another player looting. Offer only an
+            -- unresolved amount and leave its attribution to the player.
+            if pending.slot or pending.paid or (pending.amount and amount ~= pending.amount) then return end
+            self:requireReview()
+        end
         if not amount or (pending.amount and amount ~= pending.amount) then
             return self:cancel()
         end
@@ -145,7 +202,7 @@ function addon.newLedger(credit, skip, readMoney)
                 return
             end
             pending.paid, pending.amount, pending.reviewAt = true, amount, now + 0.35
-            pending.deadline = math.max(pending.deadline, now + 0.5)
+            pending.deadline = math.max(pending.deadline or now, now + 0.5)
             return
         end
         -- An exact personal receipt for a known offer can also establish
@@ -153,6 +210,7 @@ function addon.newLedger(credit, skip, readMoney)
         if not pending.paid then pending.exactReceipt = pending.amount ~= nil end
         pending.amount = amount
         pending.paid = true
+        if pending.exactReceipt then markStealthCollection(stealthed) end
         settle()
     end
     function tracker:close(now)

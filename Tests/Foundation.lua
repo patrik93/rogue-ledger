@@ -47,14 +47,25 @@ end
 boot()
 assert(not RogueLedgerDB and not SlashCmdList.ROGUELEDGER)
 class = "ROGUE"
-local future = {schema = 3}
+local future = {schema = 4}
 RogueLedgerDB = future
 boot()
 assert(RogueLedgerDB == future and not SlashCmdList.ROGUELEDGER)
 RogueLedgerDB = nil
 local addon = boot()
 local old = addon.prepareDatabase({schema = 1, ledger = {lifetimeCopper = 87, enabled = false}})
-assert(old.schema == 2 and old.ledger.lifetimeCopper == 87 and not old.ledger.enabled)
+assert(old.schema == 3 and old.ledger.lifetimeCopper == 87 and not old.ledger.enabled)
+assert(old.ledger.lifetimeVendorCopper == 0 and not next(old.ledger.recentVendorCopper))
+local upgradedLedger = addon.prepareDatabase({schema = 2,
+    ledger = {lifetimeCopper = 87, recentCopper = {12, 4}}}).ledger
+assert(upgradedLedger.recentCopper[1] == 12 and upgradedLedger.recentVendorCopper[1] == 0)
+local itemLedger = addon.prepareDatabase({schema = 3, ledger = {
+    lifetimeCopper = 1, lifetimeVendorCopper = 24, recentCopper = {0, 1},
+    recentVendorCopper = {7, 17, extra = "SENTINEL"}, items = {"SENTINEL"},
+}}).ledger
+assert(itemLedger.recentCopper[1] == 0 and itemLedger.recentCopper[2] == 1)
+assert(itemLedger.recentVendorCopper[1] == 7 and itemLedger.recentVendorCopper[2] == 17)
+assert(not itemLedger.recentVendorCopper.extra and not itemLedger.items)
 for _, bad in ipairs({-1, 0.1, "123", math.huge, 0/0}) do
     assert(not addon.prepareDatabase({schema = 1, ledger = {lifetimeCopper = bad}}))
 end

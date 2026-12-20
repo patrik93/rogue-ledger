@@ -1,4 +1,4 @@
-local _, addon = ...
+local name, addon = ...
 local active = false
 local history = {}
 local limit = 500
@@ -9,7 +9,7 @@ end
 
 local stages = {
     retained = "Kept previous open loot during new cast",
-    plate = "Verified living loot source via nameplate",
+    resolved = "Verified living loot source through the game unit mapping",
     unresolved = "Could not verify living loot source",
     sent = "Pick Pocket sent",
     changed = "Live target no longer matches",
@@ -21,8 +21,8 @@ local stages = {
     repeatCast = "Ignored repeated Pick Pocket success",
     repeatPickup = "Ignored repeated pickup during rapid casts",
     blocked = "No live NPC selected, listening for receipt",
-    review = "Personal receipt without verified source",
-    existing = "Loot already open before Pick Pocket",
+    review = "Pickup awaiting manual confirmation",
+    existing = "Waiting for loot already open before Pick Pocket",
     snapshot = "Loot available at spell success",
     ready = "Loot ready",
     opened = "Loot opened",
@@ -31,13 +31,21 @@ local stages = {
     otherSlot = "Unmatched slot cleared",
     slotCredit = "Pickup confirmed from collected coin slot",
     walletCredit = "Pickup confirmed from matched coin amount and balance change",
+    walletReview = "Coin amount and balance change matched for manual review",
     stealthCredit = "Credited by stealth and receipt timing",
+    stealthCollected = "Collected Pick Pocket coin while stealthed",
     receipt = "Personal receipt recognized",
     unknown = "Receipt format unsupported",
     closed = "Loot closed",
     skipped = "Attempt unconfirmed",
     credited = "Pickup confirmed",
-    restricted = "Gameplay read unavailable",
+    readCount = "Loot slot count unavailable",
+    readType = "Loot slot type unavailable",
+    readSource = "Loot source unavailable",
+    readClear = "Cleared slot index unavailable",
+    readReceipt = "Money receipt hidden by client",
+    share = "Group share recognized for manual review",
+    restricted = "Unexpected gameplay read failure",
 }
 
 function addon.stage(key)
@@ -84,9 +92,14 @@ local function sample(label, slot)
     print(line)
 end
 
+local function releaseName()
+    local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(name, "Version")
+    return version and ("RogueLedger " .. version) or "RogueLedger"
+end
+
 local function stoneStatus(panelEnabled)
     local settings = addon.db.stones
-    print("RogueLedger 0.7.20", panelEnabled and "Panel on" or "Panel off",
+    print(releaseName(), panelEnabled and "Panel on" or "Panel off",
         settings.enabled and "Stones on" or "Stones off", settings.strongest and "Strongest" or "All tiers")
     for _, slot in ipairs({INVSLOT_MAINHAND, INVSLOT_OFFHAND}) do
         local id, kind = addon.weaponID(slot)
@@ -132,7 +145,7 @@ function addon.diagnostics(command, poisonsEnabled)
     elseif command == "debug" then
         active = not active
         if not active then history = {} end
-        print(active and "RogueLedger 0.7.20 diagnostics on. Use /rledger debug show." or "Diagnostics off and cleared.")
+        print(active and (releaseName() .. " diagnostics on. Use /rledger debug show.") or "Diagnostics off and cleared.")
     elseif command == "debug show" then
         print("Diagnostic entries in memory", #history)
         for i = math.max(1, #history - 9), #history do print(history[i]) end

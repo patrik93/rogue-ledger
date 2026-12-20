@@ -27,8 +27,15 @@ if ($source -match 'UnitName|GetAccount|SendChat|SendAddon|C_ChatInfo|CHAT_MSG_(
     throw 'Unexpected API'
 }
 $money = Get-Content -LiteralPath (Join-Path $root 'Money.lua') -Raw
+$ledgerDatabase = Get-Content -LiteralPath (Join-Path $root 'Database.lua') -Raw
+if (-not $money.Contains('readGameplay(GetLootSlotLink, index)') -or
+    -not $money.Contains('select(11, C_Item.GetItemInfo(itemID))') -or
+    -not $money.Contains('Item:CreateFromItemID(id):ContinueOnItemLoad') -or
+    $ledgerDatabase -match 'itemSource|itemLink|lootSlots|recentItemRows|collected') {
+    throw 'Review item vendor value queries and saved aggregates'
+}
 if ([regex]::Matches($source, '\bGetMoney\b').Count -ne 2 -or
-    -not $money.Contains('pcall(GetMoney)') -or -not $money.Contains('end, readMoney)') -or
+    -not $money.Contains('pcall(GetMoney)') -or -not $money.Contains('end, readMoney, function(amount, fromWallet)') -or
     (($files | Where-Object { $_ -ne 'Ledger.lua' } | ForEach-Object {
         Get-Content -LiteralPath (Join-Path $root $_) -Raw
     }) -join "`n") -match 'walletBefore|walletUntil|walletVerified') {
@@ -40,15 +47,16 @@ if (-not $money.Contains('cast:match("^Cast%-")') -or
     throw 'Review transient Pick Pocket cast markers'
 }
 if ([regex]::Matches($source, 'pcall\(IsStealthed\)').Count -ne 1 -or
-    -not $money.Contains('tracker:cast(now, sent, sent and stealthAtSend(), GetNumLootItems() == 0)') -or
+    -not $money.Contains('tracker:cast(now, sent, sent and not lootBoundary and readStealth(), count == 0)') -or
+    -not $money.Contains('return lootSignaled and coinSource and readStealth()') -or
     $money -match 'IsStealthed\(' -or
     (Get-Content -LiteralPath (Join-Path $root 'Database.lua') -Raw) -match 'stealth|receipt|castTime') {
     throw 'Review stealth sampling and retention'
 }
 if ([regex]::Matches($source, 'UnitGUID').Count -ne 1 -or
-    $money -notmatch '(?s)UnitIsPlayer\(unit\).*?UnitPlayerControlled\(unit\).*?then return nil end\s+local id = UnitGUID\(unit\)' -or
-    ($money -replace 'function liveNPC\(unit\)|liveNPC\("(target|mouseover)"\)|liveNPC\(token\) == source', '') -match 'liveNPC\(' -or
-    -not $money.Contains('token:match("^nameplate%d+$")') -or
+    $money -notmatch '(?s)ipairs\(\{UnitIsPlayer, UnitPlayerControlled, UnitIsDeadOrGhost\}\).*?local excluded, readable = readGameplay\(query, unit\)\s+if not readable or excluded then return nil, not readable, nil, readable and excluded end\s+end\s+local ok, id = pcall\(UnitGUID, unit\)\s+if not ok or \(issecretvalue and issecretvalue\(id\)\) then return nil, true, true end' -or
+    ($money -replace 'function liveNPC\(unit\)|liveNPC\("(target|mouseover)"\)|local id, idRestricted, checkedLiving, excluded = liveNPC\(token\)', '') -match 'liveNPC\(' -or
+    -not $money.Contains('(token ~= "target" and token ~= "mouseover" and not token:match("^nameplate%d+$"))') -or
     $money -match 'print\(|RogueLedgerDB|\.guid\s*=') { throw 'Review NPC scope and ledger output' }
 $events = [regex]::Matches($source, ':Register\w*Event\([^)]*\)')
 $core = Get-Content -LiteralPath (Join-Path $root 'Core.lua') -Raw
@@ -56,7 +64,7 @@ if (-not $core.Contains('print("|cffffd35eWelcome to RogueLedger!|r Type /rledge
     -not $core.Contains('print(slash .. " - " .. entry[2])') -or
     $core -match 'print\([^\r\n]*\binput\b') { throw 'Review local welcome and help output' }
 $expected = @('BAG_UPDATE_DELAYED','PLAYER_REGEN_DISABLED','PLAYER_REGEN_ENABLED','PLAYER_EQUIPMENT_CHANGED','CHAT_MSG_MONEY',
-    'LOOT_READY','LOOT_OPENED','LOOT_SLOT_CLEARED','LOOT_CLOSED','PLAYER_LEAVING_WORLD','ADDON_LOADED')
+    'LOOT_READY','LOOT_OPENED','LOOT_SLOT_CHANGED','LOOT_SLOT_CLEARED','LOOT_CLOSED','PLAYER_LEAVING_WORLD','ADDON_LOADED')
 $allowed = @($expected | ForEach-Object { ':RegisterEvent("' + $_ + '")' })
 $allowed += ':RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")'
 $allowed += ':RegisterUnitEvent("UNIT_SPELLCAST_SENT", "player")'

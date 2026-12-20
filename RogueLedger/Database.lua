@@ -78,7 +78,8 @@ function addon.prepareDatabase(saved)
         saved = { schema = 1, ledger = { lifetimeCopper = 0 } }
     end
     -- Never downgrade a newer schema or silently replace a damaged total.
-    if type(saved) ~= "table" or (saved.schema ~= 1 and saved.schema ~= 2) or type(saved.ledger) ~= "table" then
+    if type(saved) ~= "table" or (saved.schema ~= 1 and saved.schema ~= 2 and saved.schema ~= 3)
+        or type(saved.ledger) ~= "table" then
         return nil
     end
     local copper = saved.ledger.lifetimeCopper
@@ -87,18 +88,28 @@ function addon.prepareDatabase(saved)
         return nil
     end
     -- Older installs have a lifetime total but no individual pickups.
-    local recent, remaining = {}, copper
+    local recent, recentVendor, remaining = {}, {}, copper
+    local vendorCopper = integer(saved.ledger.lifetimeVendorCopper, 0, 9007199254740991, 0)
+    local vendorRemaining = vendorCopper
     local history = saved.ledger.recentCopper
+    local vendorHistory = saved.ledger.recentVendorCopper
     if type(history) == "table" then
         for i = 1, addon.recentLimit do
-            local amount = history[i]
-            if type(amount) ~= "number" or not (amount > 0 and amount <= remaining)
-                or amount ~= math.floor(amount) then break end
-            recent[i], remaining = amount, remaining - amount
+            local amount = integer(history[i], 0, remaining)
+            if amount == nil then break end
+            local rawVendor = type(vendorHistory) == "table" and vendorHistory[i]
+            local vendor = integer(rawVendor, 0, vendorRemaining, 0)
+            if amount > 0 or vendor > 0 then
+                local index = #recent + 1
+                recent[index], recentVendor[index] = amount, vendor
+                remaining, vendorRemaining = remaining - amount, vendorRemaining - vendor
+            elseif rawVendor ~= 0 then
+                break
+            end
         end
     end
     local positions = {}
-    if saved.schema == 2 then
+    if saved.schema >= 2 then
         for _, key in ipairs({"money", "poisons", "alerts", "restock"}) do
             local pos = type(saved.positions) == "table" and saved.positions[key]
             if type(pos) == "table" and type(pos.x) == "number" and type(pos.y) == "number"
@@ -135,7 +146,7 @@ function addon.prepareDatabase(saved)
         end
     end
     return {
-        schema = 2, restock = restock,
+        schema = 3, restock = restock,
         reminders = {
             enabled = reminders.enabled ~= false,
             missing = reminders.missing ~= false,
@@ -158,7 +169,8 @@ function addon.prepareDatabase(saved)
         locked = saved.locked == true,
         positions = positions,
         ledger = { enabled = enabled(saved.ledger), lifetimeCopper = copper,
-            recentCopper = recent, visible = saved.ledger.visible ~= false },
+            lifetimeVendorCopper = vendorCopper, recentCopper = recent, recentVendorCopper = recentVendor,
+            visible = saved.ledger.visible ~= false },
         poisons = { enabled = enabled(saved.poisons), visible = visible },
     }
 end

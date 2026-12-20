@@ -1,6 +1,6 @@
 local _, addon = ...
 
--- Only accept the client's personal loot format. No group or guild variants.
+-- Match only the exact client format supplied by the caller.
 local function escape(s)
     return (s:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
 end
@@ -26,6 +26,7 @@ function addon.coinParser(gold, silver, copper, personal)
     local scales = {10000, 100, 1}
     local receipt = formatPattern(personal, "s", "(.+)")
     return function(text, isReceipt)
+        if issecretvalue and issecretvalue(text) then return nil end
         if type(text) ~= "string" or #text > 256 then return nil end
         text = clean(text)
         if isReceipt then
